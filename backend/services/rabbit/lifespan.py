@@ -3,7 +3,7 @@ from aio_pika.abc import AbstractChannel, AbstractRobustConnection
 from aio_pika.pool import Pool
 from fastapi import FastAPI
 
-from backend.settings import settings
+from backend.config.settings import settings
 
 
 def init_rabbit(app: FastAPI) -> None:  # pragma: no cover

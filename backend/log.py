@@ -5,7 +5,7 @@ from typing import Any
 from loguru import logger
 from opentelemetry.trace import INVALID_SPAN, INVALID_SPAN_CONTEXT, get_current_span
 
-from backend.settings import settings
+from backend.config.settings import settings
 
 
 class InterceptHandler(logging.Handler):

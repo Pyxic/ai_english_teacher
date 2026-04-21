@@ -17,13 +17,13 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from backend.config.settings import settings
 from backend.db.dependencies import get_db_session
 from backend.db.utils import create_database, drop_database
+from backend.presentation.app import get_app
 from backend.services.rabbit.dependencies import get_rmq_channel_pool
 from backend.services.rabbit.lifespan import init_rabbit, shutdown_rabbit
 from backend.services.redis.dependency import get_redis_pool
-from backend.settings import settings
-from backend.web.application import get_app
 
 
 @pytest.fixture(scope="session")

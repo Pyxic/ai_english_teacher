@@ -1,0 +1,84 @@
+SHELL := /bin/bash
+
+UV := uv
+PYTEST := $(UV) run pytest
+ALEMBIC := $(UV) run alembic
+
+MSG ?= new_migration
+REV ?= -1
+
+.PHONY: help
+help: ## Show available commands
+	@grep -E '^[a-zA-Z0-9_.-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-22s\033[0m %s\n", $$1, $$2}'
+
+.PHONY: install
+install: ## Install dependencies from lock file
+	$(UV) sync --locked
+
+.PHONY: run
+run: ## Run app (production mode from settings)
+	$(UV) run -m backend
+
+.PHONY: dev
+dev: ## Run app with autoreload
+	BACKEND_RELOAD=True $(UV) run -m backend
+
+.PHONY: test
+test: ## Run all tests
+	$(PYTEST) -vv .
+
+.PHONY: test-dummy
+test-dummy: ## Run dummy module tests only
+	$(PYTEST) -vv tests/test_dummy.py
+
+.PHONY: lint
+lint: ## Run linters (ruff + mypy)
+	$(UV) run ruff check .
+	$(UV) run mypy .
+
+.PHONY: format
+format: ## Auto-format code with ruff
+	$(UV) run ruff format .
+
+.PHONY: check
+check: ## Run format check + lint + tests
+	$(UV) run ruff format --check .
+	$(UV) run ruff check .
+	$(UV) run mypy .
+	$(PYTEST) -q
+
+.PHONY: migrate
+migrate: ## Apply all migrations (upgrade head)
+	$(ALEMBIC) upgrade head
+
+.PHONY: migrate-down
+migrate-down: ## Revert migrations (default REV=-1)
+	$(ALEMBIC) downgrade $(REV)
+
+.PHONY: migrate-to
+migrate-to: ## Upgrade/downgrade to specific revision (use: make migrate-to REV=<revision>)
+	$(ALEMBIC) upgrade $(REV)
+
+.PHONY: migration
+migration: ## Create autogenerate migration (use: make migration MSG=add_users)
+	$(ALEMBIC) revision --autogenerate -m "$(MSG)"
+
+.PHONY: migration-empty
+migration-empty: ## Create empty migration (use: make migration-empty MSG=manual_fix)
+	$(ALEMBIC) revision -m "$(MSG)"
+
+.PHONY: migrations
+migrations: ## Show migration history
+	$(ALEMBIC) history
+
+.PHONY: migration-current
+migration-current: ## Show current migration revision
+	$(ALEMBIC) current
+
+.PHONY: services-up
+services-up: ## Start local dependencies (db, redis, rabbitmq)
+	docker compose up -d --wait db redis rmq
+
+.PHONY: services-down
+services-down: ## Stop local dependencies
+	docker compose down

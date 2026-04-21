@@ -41,20 +41,24 @@ docker compose build
 ```bash
 $ tree "backend"
 backend
-├── conftest.py  # Fixtures for all tests.
-├── db  # module contains db configurations
-│   ├── dao  # Data Access Objects. Contains different classes to interact with database.
-│   └── models  # Package contains different models for ORMs.
-├── __main__.py  # Startup script. Starts uvicorn.
-├── services  # Package for different external services such as rabbit or redis etc.
-├── settings.py  # Main configuration settings for project.
-├── static  # Static content.
-├── tests  # Tests for project.
-└── web  # Package contains web server. Handlers, startup config.
-    ├── api  # Package with all handlers.
-    │   └── router.py  # Main router.
-    ├── application.py  # FastAPI application configuration.
-    └── lifespan.py  # Contains actions to perform on startup and shutdown.
+├── __main__.py  # Startup script.
+├── apps  # Feature-first domain modules.
+│   └── dummy
+│       ├── api.py  # Endpoints for dummy domain.
+│       ├── service.py  # Business use-cases.
+│       ├── repository.py  # Repository contract and implementation.
+│       ├── models.py  # SQLAlchemy models for domain.
+│       ├── schemas.py  # Pydantic request/response DTOs.
+│       └── uow.py  # Unit of work for domain transaction scope.
+├── config  # Application settings/configuration.
+├── db
+│   ├── migrations  # Alembic migrations.
+│   └── repositories  # Reusable infrastructure repositories.
+├── presentation  # Transport/API assembly.
+│   ├── app.py  # FastAPI app factory.
+│   ├── lifespan.py
+│   └── api/router.py  # Main API router wiring.
+└── services  # External service integrations (redis/rabbit).
 ```
 
 ## Configuration
@@ -171,4 +175,3 @@ docker compose up -d --wait db redis rmq
 ```bash
 pytest -vv .
 ```
-

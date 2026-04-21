@@ -1,8 +1,8 @@
 from fastapi import FastAPI
 
 from backend.log import configure_logging
-from backend.web.api.router import api_router
-from backend.web.lifespan import lifespan_setup
+from backend.presentation.api.router import api_router
+from backend.presentation.lifespan import lifespan_setup
 
 
 def get_app() -> FastAPI:

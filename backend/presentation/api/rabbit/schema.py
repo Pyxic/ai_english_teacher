@@ -1,7 +1,7 @@
-from pydantic import BaseModel
+from backend.presentation.api.schemas import ApiSchema
 
 
-class RMQMessageDTO(BaseModel):
+class RMQMessageDTO(ApiSchema):
     """DTO for publishing message in RabbitMQ."""
 
     exchange_name: str

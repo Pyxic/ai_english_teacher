@@ -1,5 +1,5 @@
 """API to interact with RabbitMQ."""
 
-from backend.web.api.rabbit.views import router
+from backend.presentation.api.rabbit.views import router
 
 __all__ = ["router"]

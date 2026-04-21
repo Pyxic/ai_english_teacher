@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from backend.web.api.echo.schema import Message
+from backend.presentation.api.echo.schema import Message
 
 router = APIRouter()
 

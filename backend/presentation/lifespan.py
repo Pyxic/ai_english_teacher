@@ -28,9 +28,9 @@ from prometheus_fastapi_instrumentator.instrumentation import (
 )
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from backend.config.settings import settings
 from backend.services.rabbit.lifespan import init_rabbit, shutdown_rabbit
 from backend.services.redis.lifespan import init_redis, shutdown_redis
-from backend.settings import settings
 
 
 def _setup_db(app: FastAPI) -> None:  # pragma: no cover
