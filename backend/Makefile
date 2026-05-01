@@ -17,11 +17,11 @@ install: ## Install dependencies from lock file
 
 .PHONY: run
 run: ## Run app (production mode from settings)
-	$(UV) run -m backend
+	$(UV) run python main.py
 
 .PHONY: dev
 dev: ## Run app with autoreload
-	BACKEND_RELOAD=True $(UV) run -m backend
+	BACKEND_RELOAD=True $(UV) run python main.py
 
 .PHONY: test
 test: ## Run all tests

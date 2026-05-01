@@ -18,7 +18,7 @@ repos:
             language: system
             pass_filenames: false
             always_run: true
-            args: ["check", "backend", "tests", "--fix"]
+            args: ["check", "config", "src", "tests", "main.py", "--fix"]
 
           - id: mypy
             name: Validate types with MyPy
@@ -27,5 +27,7 @@ repos:
             types: [python]
             pass_filenames: false
             args:
-              - "backend"
+              - "config"
+              - "src"
               - "tests"
+              - "main.py"

@@ -17,13 +17,13 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from backend.config.settings import settings
-from backend.db.dependencies import get_db_session
-from backend.db.utils import create_database, drop_database
-from backend.presentation.app import get_app
-from backend.services.rabbit.dependencies import get_rmq_channel_pool
-from backend.services.rabbit.lifespan import init_rabbit, shutdown_rabbit
-from backend.services.redis.dependency import get_redis_pool
+from config.settings import settings
+from src.core.app import get_app
+from src.infrastructure.database.session import get_db_session
+from src.infrastructure.database.utils import create_database, drop_database
+from src.infrastructure.rabbit.dependencies import get_rmq_channel_pool
+from src.infrastructure.rabbit.lifespan import init_rabbit, shutdown_rabbit
+from src.infrastructure.redis.dependency import get_redis_pool
 
 
 @pytest.fixture(scope="session")
@@ -43,8 +43,8 @@ async def _engine(anyio_backend: Any) -> AsyncGenerator[AsyncEngine]:
 
     :yield: new engine.
     """
-    from backend.db.meta import meta
-    from backend.db.models import load_all_models
+    from src.infrastructure.database.meta import meta
+    from src.infrastructure.database.model_loader import load_all_models
 
     load_all_models()
 
@@ -204,16 +204,12 @@ def fastapi_app(
 
 
 @pytest.fixture
-async def client(
-    fastapi_app: FastAPI, anyio_backend: Any
-) -> AsyncGenerator[AsyncClient]:
+async def client(fastapi_app: FastAPI, anyio_backend: Any) -> AsyncGenerator[AsyncClient]:
     """
     Fixture that creates client for requesting server.
 
     :param fastapi_app: the application.
     :yield: client for the app.
     """
-    async with AsyncClient(
-        transport=ASGITransport(fastapi_app), base_url="http://test", timeout=2.0
-    ) as ac:
+    async with AsyncClient(transport=ASGITransport(fastapi_app), base_url="http://test", timeout=2.0) as ac:
         yield ac
