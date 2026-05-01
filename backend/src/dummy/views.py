@@ -30,7 +30,7 @@ async def get_dummy_models(
     )
 
 
-@router.put("/")
+@router.post("/")
 async def create_dummy_model(
     new_dummy_object: DummyModelInputDTO,
     dummy_service: DummyService = Depends(get_dummy_service),
