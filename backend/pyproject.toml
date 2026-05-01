@@ -90,8 +90,8 @@ filterwarnings = [
 ]
 anyio_mode = "auto"
 env = [
-    "BACKEND_ENVIRONMENT=pytest",
-    "BACKEND_DB_BASE=backend_test",
+    "ENVIRONMENT=pytest",
+    "DB_BASE=backend_test",
 ]
 
 [tool.ruff]

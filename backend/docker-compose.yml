@@ -4,7 +4,7 @@ services:
       context: .
       target: dev
       dockerfile: ./Dockerfile
-    image: backend:${BACKEND_VERSION:-latest}
+    image: backend:${VERSION:-latest}
     restart: always
     ports:
       # Exposes application port.
@@ -22,15 +22,15 @@ services:
       migrator:
         condition: service_completed_successfully
     environment:
-      BACKEND_HOST: 0.0.0.0
-      BACKEND_RELOAD: "True"
-      BACKEND_DB_HOST: backend-db
-      BACKEND_DB_PORT: 5432
-      BACKEND_DB_USER: backend
-      BACKEND_DB_PASS: backend
-      BACKEND_DB_BASE: backend
-      BACKEND_RABBIT_HOST: backend-rmq
-      BACKEND_REDIS_HOST: backend-redis
+      HOST: 0.0.0.0
+      RELOAD: "True"
+      DB_HOST: backend-db
+      DB_PORT: 5432
+      DB_USER: backend
+      DB_PASS: backend
+      DB_BASE: backend
+      RABBIT_HOST: backend-rmq
+      REDIS_HOST: backend-redis
     volumes:
       - .:/app/src/
 

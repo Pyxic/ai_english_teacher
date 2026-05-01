@@ -68,18 +68,17 @@ This application can be configured with environment variables.
 You can create `.env` file in the root directory and place all
 environment variables here. 
 
-All environment variables should start with "BACKEND_" prefix.
+Environment variables are read without any prefix.
 
-For example if you see in your "backend/settings.py" a variable named like
-`random_parameter`, you should provide the "BACKEND_RANDOM_PARAMETER" 
-variable to configure the value. This behaviour can be changed by overriding `env_prefix` property
-in `backend.settings.Settings.Config`.
+For example if you see in your settings a variable named like
+`random_parameter`, you should provide the `RANDOM_PARAMETER`
+variable to configure the value.
 
 An example of .env file:
 ```bash
-BACKEND_RELOAD="True"
-BACKEND_PORT="8000"
-BACKEND_ENVIRONMENT="dev"
+RELOAD="True"
+PORT="8000"
+ENVIRONMENT="dev"
 ```
 
 You can read more about BaseSettings class here: https://pydantic-docs.helpmanual.io/usage/settings/

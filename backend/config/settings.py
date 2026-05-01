@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     workers_count: int = 1
     reload: bool = False
     environment: str = "dev"
+    cors_allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     log_level: LogLevel = LogLevel.INFO
 
@@ -97,6 +98,11 @@ class Settings(BaseSettings):
             password=self.rabbit_pass,
             path=self.rabbit_vhost,
         )
+
+    @property
+    def cors_allowed_origins_list(self) -> list[str]:
+        """Get list of allowed origins."""
+        return [origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()]
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -5,8 +5,19 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from config.settings import settings
 
 
+def _ensure_test_database_context() -> None:
+    if settings.environment != "pytest":
+        raise RuntimeError("Database create/drop helpers are only allowed in pytest environment")
+
+    if not settings.db_base.endswith("_test"):
+        raise RuntimeError(
+            f'Database create/drop helpers require a test database name, got "{settings.db_base}"',
+        )
+
+
 async def create_database() -> None:
     """Create a database."""
+    _ensure_test_database_context()
     db_url = make_url(str(settings.db_url.with_path("/postgres")))
     engine = create_async_engine(db_url, isolation_level="AUTOCOMMIT")
 
@@ -32,6 +43,7 @@ async def create_database() -> None:
 
 async def drop_database() -> None:
     """Drop current database."""
+    _ensure_test_database_context()
     db_url = make_url(str(settings.db_url.with_path("/postgres")))
     engine = create_async_engine(db_url, isolation_level="AUTOCOMMIT")
     async with engine.connect() as conn:

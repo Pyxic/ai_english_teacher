@@ -2,7 +2,7 @@ services:
   api:
     environment:
       # Adds opentelemetry endpoint.
-      BACKEND_OPENTELEMETRY_ENDPOINT: "http://otel-collector:4317"
+      OPENTELEMETRY_ENDPOINT: "http://otel-collector:4317"
 
   otel-stack:
     image: grafana/otel-lgtm

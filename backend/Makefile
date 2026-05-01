@@ -21,7 +21,7 @@ run: ## Run app (production mode from settings)
 
 .PHONY: dev
 dev: ## Run app with autoreload
-	BACKEND_RELOAD=True $(UV) run python main.py
+	RELOAD=True $(UV) run python main.py
 
 .PHONY: test
 test: ## Run all tests
