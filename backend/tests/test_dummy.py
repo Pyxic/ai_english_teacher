@@ -1,4 +1,6 @@
 import uuid
+from collections.abc import Callable
+from typing import Any
 
 from fastapi import FastAPI
 from httpx import AsyncClient
@@ -12,11 +14,16 @@ async def test_creation(
     fastapi_app: FastAPI,
     client: AsyncClient,
     dbsession: AsyncSession,
+    make_auth_headers: Callable[[dict[str, Any]], dict[str, str]],
 ) -> None:
     """Tests dummy instance creation."""
     url = fastapi_app.url_path_for("create_dummy_model")
     test_name = uuid.uuid4().hex
-    response = await client.post(url, json={"name": test_name})
+    response = await client.post(
+        url,
+        json={"name": test_name},
+        headers=make_auth_headers({"id": 123, "email": "user@example.com"}),
+    )
     assert response.status_code == status.HTTP_200_OK
     repository = SqlAlchemyDummyRepository(dbsession)
 
@@ -28,6 +35,7 @@ async def test_getting(
     fastapi_app: FastAPI,
     client: AsyncClient,
     dbsession: AsyncSession,
+    make_auth_headers: Callable[[dict[str, Any]], dict[str, str]],
 ) -> None:
     """Tests dummy instance retrieval."""
     repository = SqlAlchemyDummyRepository(dbsession)
@@ -37,7 +45,7 @@ async def test_getting(
 
     await repository.create(name=test_name)
     url = fastapi_app.url_path_for("get_dummy_models")
-    response = await client.get(url)
+    response = await client.get(url, headers=make_auth_headers({"id": 123, "email": "user@example.com"}))
     dummies = response.json()
 
     assert response.status_code == status.HTTP_200_OK

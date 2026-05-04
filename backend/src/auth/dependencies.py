@@ -1,9 +1,9 @@
-from fastapi import Depends, Request
-from fastapi.security import HTTPAuthorizationCredentials
+from fastapi import Depends, Request, Security
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security.utils import get_authorization_scheme_param
 
 from src.auth.jwt_backend.base import JWTBackend
 from src.auth.jwt_backend.dependencies import get_jwt_backend
-from src.auth.security import JwtHTTPBearer, jwt_http_bearer
 from src.auth.services import AuthService
 from src.common.errors import InvalidCredentialsException, UnauthorizedException
 from src.users.dependencies import get_user_service, get_user_uow
@@ -11,6 +11,33 @@ from src.users.models import UserModel
 from src.users.schemas import UserPayload
 from src.users.services import UserService
 from src.users.uow import UserUnitOfWork
+
+
+class JwtHTTPBearer(HTTPBearer):
+    """Custom HTTP Bearer security scheme for JWT tokens.
+
+    Extends FastAPI's HTTPBearer to use custom UnauthorizedException.
+    """
+
+    async def __call__(
+        self,
+        request: Request,
+    ) -> HTTPAuthorizationCredentials | None:
+        """Extract and validate JWT token from Authorization header."""
+        authorization: str | None = request.headers.get("Authorization")
+        scheme, credentials = get_authorization_scheme_param(authorization)
+        if not (authorization and scheme and credentials):
+            if self.auto_error:
+                raise UnauthorizedException
+            return None
+        if scheme.lower() != "bearer":
+            if self.auto_error:
+                raise UnauthorizedException(message="Invalid authentication format.")
+            return None
+        return HTTPAuthorizationCredentials(scheme=scheme, credentials=credentials)
+
+
+jwt_http_bearer = JwtHTTPBearer()
 
 
 def get_auth_service(
@@ -76,20 +103,9 @@ class AuthenticatedUser(UserAuthBearer):
 
 
 async def get_bearer_token(
-    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Security(jwt_http_bearer),
 ) -> HTTPAuthorizationCredentials | None:
-    """Extract Bearer token from request.
-
-    Args:
-        request: FastAPI request.
-
-    Returns:
-        HTTP authorization credentials.
-
-    Raises:
-        UnauthorizedException: If token missing or invalid.
-    """
-    credentials = await jwt_http_bearer(request)
+    """Extract Bearer token from request."""
     if credentials is None:
         raise UnauthorizedException
     return credentials

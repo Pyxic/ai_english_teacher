@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Cookie, Depends, Response, status
 
 from config.settings import settings
-from src.auth.dependencies import get_auth_service
+from src.auth.dependencies import get_auth_service, get_current_user
 from src.auth.jwt_backend.schemas import AccessTokenSchema
 from src.auth.schemas import RegistrationResponseDTO, UserLoginDTO
 from src.auth.services import AuthService
 from src.common.errors import UnauthorizedException
-from src.users.schemas import UserCreateDTO
+from src.users.models import UserModel
+from src.users.schemas import UserCreateDTO, UserReadDTO
 
 auth_router = APIRouter()
 
@@ -27,6 +28,16 @@ def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
         max_age=settings.jwt_refresh_expiration,
         expires=settings.jwt_refresh_expiration,
         path="/",
+    )
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie(
+        key="refresh_token",
+        path="/",
+        httponly=True,
+        secure=settings.environment != "dev",
+        samesite="lax",
     )
 
 
@@ -69,6 +80,21 @@ async def login(
     return AccessTokenSchema(access=tokens.access)
 
 
+@auth_router.get(
+    "/me/",
+    name="auth:me",
+    summary="Get current authenticated user",
+    description="Get current authenticated user from access token.",
+    status_code=status.HTTP_200_OK,
+    response_model=UserReadDTO,
+)
+async def get_current_user_profile(
+    current_user: UserModel = Depends(get_current_user),
+) -> UserReadDTO:
+    """Get current authenticated user."""
+    return UserReadDTO.model_validate(current_user)
+
+
 @auth_router.post(
     "/refresh/",
     name="auth:refresh",
@@ -89,3 +115,17 @@ async def refresh_tokens(
     tokens = await auth_service.refresh_tokens(refresh_token)
     _set_refresh_cookie(response, tokens.refresh)
     return AccessTokenSchema(access=tokens.access)
+
+
+@auth_router.post(
+    "/logout/",
+    name="auth:logout",
+    summary="Logout",
+    description="Clear refresh token cookie.",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def logout() -> Response:
+    """Logout user and clear refresh token cookie."""
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    _clear_refresh_cookie(response)
+    return response

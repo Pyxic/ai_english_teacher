@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from typing import Any
 from unittest.mock import Mock
 
@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from config.settings import settings
+from src.auth.jwt_backend.dependencies import get_jwt_backend
 from src.core.app import get_app
 from src.infrastructure.database.session import get_db_session
 from src.infrastructure.database.utils import create_database, drop_database
@@ -213,3 +214,37 @@ async def client(fastapi_app: FastAPI, anyio_backend: Any) -> AsyncGenerator[Asy
     """
     async with AsyncClient(transport=ASGITransport(fastapi_app), base_url="http://test", timeout=2.0) as ac:
         yield ac
+
+
+@pytest.fixture
+def make_access_token() -> Callable[[dict[str, Any]], str]:
+    """Create JWT access token for tests."""
+
+    jwt_backend = get_jwt_backend()
+
+    def _make_access_token(payload: dict[str, Any]) -> str:
+        return jwt_backend.create_access_token(payload)
+
+    return _make_access_token
+
+
+@pytest.fixture
+def make_refresh_token() -> Callable[[dict[str, Any]], str]:
+    """Create JWT refresh token for tests."""
+
+    jwt_backend = get_jwt_backend()
+
+    def _make_refresh_token(payload: dict[str, Any]) -> str:
+        return jwt_backend.create_refresh_token(payload)
+
+    return _make_refresh_token
+
+
+@pytest.fixture
+def make_auth_headers(make_access_token: Callable[[dict[str, Any]], str]) -> Callable[[dict[str, Any]], dict[str, str]]:
+    """Create Authorization headers with a JWT access token for tests."""
+
+    def _make_auth_headers(payload: dict[str, Any]) -> dict[str, str]:
+        return {"Authorization": f"Bearer {make_access_token(payload)}"}
+
+    return _make_auth_headers

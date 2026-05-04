@@ -1,9 +1,12 @@
+from collections.abc import Callable
+from typing import Any
+
 from fastapi import Depends, FastAPI
 from fastapi.security import HTTPAuthorizationCredentials
 from httpx import ASGITransport, AsyncClient
 from starlette import status
 
-from src.auth.security import jwt_http_bearer
+from src.auth.dependencies import jwt_http_bearer
 
 
 async def test_unauthorized_error_contract(fastapi_app: FastAPI, client: AsyncClient) -> None:
@@ -56,13 +59,17 @@ async def test_not_found_error_contract(client: AsyncClient) -> None:
     }
 
 
-async def test_validation_error_contract(fastapi_app: FastAPI, client: AsyncClient) -> None:
+async def test_validation_error_contract(
+    fastapi_app: FastAPI,
+    client: AsyncClient,
+    make_auth_headers: Callable[[dict[str, Any]], dict[str, str]],
+) -> None:
     """Test 422 validation error response contract."""
     url = fastapi_app.url_path_for("get_dummy_models")
     response = await client.get(
         url,
         params={"limit": 0},
-        headers={"X-Request-ID": "req-422"},
+        headers=make_auth_headers({"id": 123, "email": "user@example.com"}) | {"X-Request-ID": "req-422"},
     )
 
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
