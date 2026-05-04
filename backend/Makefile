@@ -33,17 +33,18 @@ test-dummy: ## Run dummy module tests only
 
 .PHONY: lint
 lint: ## Run linters (ruff + mypy)
-	$(UV) run ruff check .
+	$(UV) run ruff check --output-format=concise .
 	$(UV) run mypy .
 
 .PHONY: format
-format: ## Auto-format code with ruff
+format: ## Auto-format code with ruff and apply safe autofixes without failing on remaining lint issues
+	$(UV) run ruff check --fix --exit-zero --output-format=concise .
 	$(UV) run ruff format .
 
 .PHONY: check
 check: ## Run format check + lint + tests
 	$(UV) run ruff format --check .
-	$(UV) run ruff check .
+	$(UV) run ruff check --output-format=concise .
 	$(UV) run mypy .
 	$(PYTEST) -q
 

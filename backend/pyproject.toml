@@ -10,7 +10,7 @@ dependencies = [
   "fastapi >=0.122.0,<1",
   "uvicorn[standard] >=0.38.0,<1",
   "gunicorn >=23.0.0,<24",
-  "pydantic >=2.12.5,<3",
+  "pydantic[email]>=2.12.5,<3",
   "pydantic-settings >=2.12.0,<3",
   "yarl >=1.22.0,<2",
   "ujson >=5.11.0,<6",
@@ -32,6 +32,8 @@ dependencies = [
   "opentelemetry-instrumentation-sqlalchemy >=0.59b0,<1",
   "opentelemetry-instrumentation-aio-pika >=0.59b0,<1",
   "loguru >=0.7.3,<1",
+  "pyjwt>=2.12.1",
+  "argon2-cffi>=25.1.0",
 ]
 
 [dependency-groups]
@@ -139,12 +141,12 @@ lint.ignore = [
     "PLR0913", # Too many arguments for function call
     "D106",    # Missing docstring in public nested class
 ]
+lint.mccabe = { max-complexity = 10 }
 exclude = [
     "backend",
     "src/infrastructure/database/migrations",
     ".venv/"
 ]
-lint.mccabe = { max-complexity = 10 }
 line-length = 120
 
 [tool.ruff.lint.per-file-ignores]

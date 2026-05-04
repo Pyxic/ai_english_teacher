@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     environment: str = "dev"
     cors_allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    # jwt
+    jwt_secret: str
+    jwt_algorithm: str = "HS256"
+    jwt_refresh_expiration: int = 60 * 60 * 24 * 30  # 30 days
+    jwt_access_expiration: int = 60 * 60  # 1 hour
+
     log_level: LogLevel = LogLevel.INFO
 
     db_host: str = "localhost"
@@ -110,4 +116,4 @@ class Settings(BaseSettings):
     )
 
 
-settings = Settings()
+settings = Settings()  # type: ignore[call-arg]

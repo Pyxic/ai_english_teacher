@@ -1,7 +1,7 @@
-from src.common.schemas import ApiReadSchema, ApiSchema
+from src.common.schemas import ApiSchema
 
 
-class DummyModelDTO(ApiReadSchema):
+class DummyModelDTO(ApiSchema):
     """DTO for dummy models."""
 
     id: int

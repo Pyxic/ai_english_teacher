@@ -1,10 +1,12 @@
 from fastapi.routing import APIRouter
 
 from src import dummy, echo, monitoring
+from src.auth.views import auth_router
 
 api_router = APIRouter()
 api_router.include_router(monitoring.views.router)
 api_router.include_router(monitoring.redis_views.router, prefix="/redis", tags=["redis"])
 api_router.include_router(monitoring.rabbit_views.router, prefix="/rabbit", tags=["rabbit"])
 api_router.include_router(echo.views.router, prefix="/echo", tags=["echo"])
+api_router.include_router(auth_router, prefix="/auth", tags=["auth"])
 api_router.include_router(dummy.views.router, prefix="/dummy", tags=["dummy"])

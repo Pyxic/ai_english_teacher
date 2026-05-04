@@ -2,8 +2,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from config.settings import settings
+from src.core.exception_handlers import register_exception_handlers
 from src.core.lifespan import lifespan_setup
 from src.core.logging import configure_logging
+from src.core.request_context import register_request_context_middleware
 from src.core.router import api_router
 
 
@@ -30,5 +32,7 @@ def get_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    register_request_context_middleware(app)
+    register_exception_handlers(app)
     app.include_router(router=api_router, prefix="/api")
     return app
