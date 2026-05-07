@@ -1,7 +1,9 @@
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload, selectinload
 
 from src.infrastructure.database.base import Base
 
@@ -37,11 +39,26 @@ class BaseRepository[ModelType: Base]:
             query = query.where(self._get_model_field(key) == value)
         return query
 
-    async def get_by_id(self, id_value: Any) -> ModelType | None:
-        """Get entity by primary key value."""
-        result = await self.session.execute(
-            select(self.model).where(self._get_model_field(self.pk_field) == id_value),
-        )
+    async def get_by_id(
+        self, id_value: Any, joined: Sequence[str] | None = None, prefetched: Sequence[str] | None = None
+    ) -> ModelType | None:
+        """Get entity by primary key with optional eager loading.
+
+        :param id_value: Value of the PK.
+        :param joined: Fields for joinedload (analog of select_related).
+        :param prefetched: Fields for selectinload (analog of prefetch_related).
+        """
+        query = select(self.model).where(self._get_model_field(self.pk_field) == id_value)
+
+        if joined:
+            for field in joined:
+                query = query.options(joinedload(getattr(self.model, field)))
+
+        if prefetched:
+            for field in prefetched:
+                query = query.options(selectinload(getattr(self.model, field)))
+
+        result = await self.session.execute(query)
         return result.scalar_one_or_none()
 
     async def get_all(
@@ -108,3 +125,20 @@ class BaseRepository[ModelType: Base]:
         query = self._apply_filters(query, **filters)
         result = await self.session.execute(query)
         return int(result.scalar_one())
+
+    async def update_or_create(self, defaults: dict[str, Any] | None = None, **kwargs: Any) -> tuple[ModelType, bool]:
+        """Update or create entity."""
+        defaults = defaults or {}
+
+        stmt = select(self.model).filter_by(**kwargs)
+        result = await self.session.execute(stmt)
+        instance = result.scalars().first()
+
+        if instance:
+            for key, value in defaults.items():
+                setattr(instance, key, value)
+            return instance, False
+        params = {**kwargs, **defaults}
+        instance = self.model(**params)
+        self.session.add(instance)
+        return instance, True

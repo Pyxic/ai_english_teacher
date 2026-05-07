@@ -1,13 +1,14 @@
 from fastapi import APIRouter, Cookie, Depends, Response, status
 
 from config.settings import settings
-from src.auth.dependencies import get_auth_service, get_current_user
+from src.auth.dependencies import get_auth_service, get_current_user_payload
 from src.auth.jwt_backend.schemas import AccessTokenSchema
 from src.auth.schemas import RegistrationResponseDTO, UserLoginDTO
 from src.auth.services import AuthService
 from src.common.errors import UnauthorizedException
-from src.users.models import UserModel
-from src.users.schemas import UserCreateDTO, UserReadDTO
+from src.users.dependencies import get_user_service
+from src.users.schemas import UserCreateDTO, UserPayload, UserReadDTO
+from src.users.services import UserService
 
 auth_router = APIRouter()
 
@@ -89,10 +90,12 @@ async def login(
     response_model=UserReadDTO,
 )
 async def get_current_user_profile(
-    current_user: UserModel = Depends(get_current_user),
+    current_user: UserPayload = Depends(get_current_user_payload),
+    user_service: UserService = Depends(get_user_service),
 ) -> UserReadDTO:
     """Get current authenticated user."""
-    return UserReadDTO.model_validate(current_user)
+    user = await user_service.get_user_by_id(user_id=current_user.id)
+    return UserReadDTO.model_validate(user)
 
 
 @auth_router.post(

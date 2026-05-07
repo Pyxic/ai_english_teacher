@@ -1,8 +1,10 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 
 from src.common.schemas import ApiSchema, EmailSchema
+from src.users.enums import GoalEnum, LessonDurationEnum, LevelConfidenceEnum, LevelEnum, StudyFrequencyEnum
 
 
 class UserPayload(EmailSchema):
@@ -20,6 +22,13 @@ class UserPayload(EmailSchema):
     id: int
 
 
+class ProfileDTO(ApiSchema):
+    """Profile DTO for API responses."""
+
+    id: int
+    onboarding_done: bool
+
+
 class UserReadDTO(ApiSchema):
     """User read DTO for API responses.
 
@@ -31,6 +40,7 @@ class UserReadDTO(ApiSchema):
     first_name: str
     last_name: str
     created_at: datetime
+    profile: ProfileDTO | None = None
 
 
 class UserCreateDTO(EmailSchema):
@@ -42,3 +52,52 @@ class UserCreateDTO(EmailSchema):
     first_name: str
     last_name: str
     password: str
+
+
+WEAK_AREAS = Literal[
+    "grammar_tenses",
+    "grammar_articles",
+    "grammar_prepositions",
+    "grammar_conditionals",
+    "vocabulary",
+    "pronunciation",
+    "fluency",
+    "listening",
+    "writing",
+]
+
+INTERESTS = Literal["tech", "travel", "sport", "film", "music", "business", "science", "food", "art", "news"]
+
+KNOWN_GRAMMAR = Literal[
+    "present_simple",
+    "present_continuous",
+    "past_simple",
+    "present_perfect",
+    "future",
+    "conditionals_1",
+    "conditionals_2",
+    "passive",
+    "reported",
+    "modal_verbs",
+]
+
+
+class ProfileCreateDTO(ApiSchema):
+    """Profile creation DTO for API requests."""
+
+    goal: GoalEnum
+    level: LevelEnum
+    level_confidence: LevelConfidenceEnum
+    interests: list[INTERESTS] = Field(min_length=1, max_length=5)
+    weak_areas: list[WEAK_AREAS] = Field(min_length=1, max_length=4)
+    known_grammar: list[KNOWN_GRAMMAR] = Field(default=[])
+    lesson_duration: LessonDurationEnum = LessonDurationEnum.standard
+    study_frequency: StudyFrequencyEnum = StudyFrequencyEnum.thrice
+    native_language: str = "uk"
+    notes: str | None = Field(default=None, max_length=300)
+
+
+class ProfileReadDTO(ProfileCreateDTO):
+    """Profile read DTO for API responses."""
+
+    id: int

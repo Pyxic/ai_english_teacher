@@ -3,7 +3,12 @@ from typing import Protocol, Self
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.users.repository import SqlAlchemyUserRepository, UserRepository
+from src.users.repository import (
+    ProfileRepository,
+    SqlAlchemyProfileRepository,
+    SqlAlchemyUserRepository,
+    UserRepository,
+)
 
 
 class UserUnitOfWork(Protocol):
@@ -15,6 +20,11 @@ class UserUnitOfWork(Protocol):
     @property
     def users(self) -> UserRepository:
         """User repository instance."""
+        ...
+
+    @property
+    def profiles(self) -> ProfileRepository:
+        """Profile repository instance."""
         ...
 
     async def __aenter__(self) -> Self:
@@ -53,6 +63,7 @@ class SqlAlchemyUserUnitOfWork:
         """
         self._session = session
         self._user_repo: SqlAlchemyUserRepository | None = None
+        self._profile_repo: SqlAlchemyProfileRepository | None = None
 
     async def __aenter__(self) -> Self:
         """Enter unit of work context.
@@ -90,6 +101,13 @@ class SqlAlchemyUserUnitOfWork:
         if self._user_repo is None:
             self._user_repo = SqlAlchemyUserRepository(session=self._session)
         return self._user_repo
+
+    @property
+    def profiles(self) -> ProfileRepository:
+        """Get profile repository instance."""
+        if self._profile_repo is None:
+            self._profile_repo = SqlAlchemyProfileRepository(session=self._session)
+        return self._profile_repo
 
     async def commit(self) -> None:
         """Commit current transaction."""

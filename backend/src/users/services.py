@@ -1,5 +1,7 @@
 from src.common.errors import NotFoundException
-from src.users.models import UserModel
+from src.users.exceptions import OnboardingAlreadyCompletedException
+from src.users.models import StudentProfileModel, UserModel
+from src.users.schemas import ProfileCreateDTO
 from src.users.uow import UserUnitOfWork
 
 
@@ -31,7 +33,7 @@ class UserService:
             NotFoundException: If user not found and raise_not_found is True.
         """
         async with self._uow as uow:
-            user = await uow.users.get_by_id(id_value=user_id)
+            user = await uow.users.get_by_id(id_value=user_id, joined=["profile"])
             if user is None and raise_not_found:
                 raise NotFoundException(message="User not found.")
             return user
@@ -46,3 +48,13 @@ class UserService:
             User model if found, None otherwise.
         """
         return await self._uow.users.get_by_email(email=email)
+
+    async def complete_onboarding(self, user: UserModel, data: ProfileCreateDTO) -> StudentProfileModel:
+        """Complete onboarding for user."""
+        async with self._uow as uow:
+            profile = await uow.profiles.get_by_user_id(user_id=user.id)
+            if profile is not None and profile.onboarding_done:
+                raise OnboardingAlreadyCompletedException
+            profile = await uow.profiles.complete_onboarding(user_id=user.id, data=data)
+            await uow.commit()
+        return profile
