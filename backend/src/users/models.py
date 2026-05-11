@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import ARRAY, BigInteger, Boolean, DateTime, ForeignKey, Integer, String, func
 from sqlalchemy import Enum as SAEnum
@@ -6,6 +9,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.infrastructure.database.base import Base
 from src.users.enums import GoalEnum, LessonDurationEnum, LevelConfidenceEnum, LevelEnum, StudyFrequencyEnum
+
+if TYPE_CHECKING:
+    from src.lessons.models import LessonModel, UserVocabularyModel
 
 
 class UserModel(Base):
@@ -26,9 +32,11 @@ class UserModel(Base):
         server_default=func.now(),
         nullable=False,
     )
-    profile: Mapped["StudentProfileModel | None"] = relationship(
+    profile: Mapped[StudentProfileModel | None] = relationship(
         back_populates="user", uselist=False, cascade="all, delete-orphan"
     )
+    lessons: Mapped[list[LessonModel]] = relationship("LessonModel", back_populates="user")
+    user_vocabulary: Mapped[list[UserVocabularyModel]] = relationship("UserVocabularyModel", back_populates="user")
 
 
 class StudentProfileModel(Base):

@@ -1,0 +1,12 @@
+from fastapi import Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.infrastructure.database.session import get_db_session
+from src.lessons.uow import LessonUnitOfWork, SqlAlchemyLessonUnitOfWork
+
+
+def get_lesson_uow(
+    session: AsyncSession = Depends(get_db_session),
+) -> LessonUnitOfWork:
+    """FastAPI dependency provider for lesson unit of work."""
+    return SqlAlchemyLessonUnitOfWork(session=session)

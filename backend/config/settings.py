@@ -66,6 +66,8 @@ class Settings(BaseSettings):
     prometheus_dir: Path = TEMP_DIR / "prom"
     opentelemetry_endpoint: str | None = None
 
+    gemini_api_key: str | None = None
+
     @property
     def db_url(self) -> URL:
         """Assemble database URL from settings."""
