@@ -19,7 +19,7 @@ from src.lessons.models import (
 class GrammarConceptRepository(Protocol):
     """Repository protocol for grammar concepts."""
 
-    async def create(self, with_refresh: bool = False, **kwargs: Any) -> object:
+    async def create(self, with_refresh: bool = False, **kwargs: Any) -> GrammarConceptModel:
         """Create a new grammar concept."""
         ...
 
@@ -31,7 +31,7 @@ class GrammarConceptRepository(Protocol):
 class VocabularyRepository(Protocol):
     """Repository protocol for vocabulary items."""
 
-    async def create(self, with_refresh: bool = False, **kwargs: Any) -> object:
+    async def create(self, with_refresh: bool = False, **kwargs: Any) -> VocabularyModel:
         """Create a new vocabulary item."""
         ...
 
@@ -43,7 +43,7 @@ class VocabularyRepository(Protocol):
 class UserVocabularyRepository(Protocol):
     """Repository protocol for user vocabulary associations."""
 
-    async def create(self, with_refresh: bool = False, **kwargs: Any) -> object:
+    async def create(self, with_refresh: bool = False, **kwargs: Any) -> UserVocabularyModel:
         """Create a new user vocabulary association."""
         ...
 
@@ -51,11 +51,15 @@ class UserVocabularyRepository(Protocol):
         """Get all vocabulary associations for a user."""
         ...
 
+    async def get_by_user_and_vocabulary(self, user_id: int, vocabulary_id: int) -> UserVocabularyModel | None:
+        """Get vocabulary association for a user and vocabulary item."""
+        ...
+
 
 class LessonRepository(Protocol):
     """Repository protocol for lessons."""
 
-    async def create(self, with_refresh: bool = False, **kwargs: Any) -> object:
+    async def create(self, with_refresh: bool = False, **kwargs: Any) -> LessonModel:
         """Create a new lesson."""
         ...
 
@@ -72,7 +76,7 @@ class LessonRepository(Protocol):
 class LessonTaskRepository(Protocol):
     """Repository protocol for lesson tasks."""
 
-    async def create(self, with_refresh: bool = False, **kwargs: Any) -> object:
+    async def create(self, with_refresh: bool = False, **kwargs: Any) -> LessonTaskModels:
         """Create a new lesson task."""
         ...
 
@@ -84,7 +88,7 @@ class LessonTaskRepository(Protocol):
 class MistakeRepository(Protocol):
     """Repository protocol for mistakes."""
 
-    async def create(self, with_refresh: bool = False, **kwargs: Any) -> object:
+    async def create(self, with_refresh: bool = False, **kwargs: Any) -> MistakeModel:
         """Create a new mistake record."""
         ...
 
@@ -136,6 +140,16 @@ class SqlAlchemyUserVocabularyRepository(BaseRepository[UserVocabularyModel]):
             select(UserVocabularyModel).where(UserVocabularyModel.user_id == user_id),
         )
         return result.scalars().all()
+
+    async def get_by_user_and_vocabulary(self, user_id: int, vocabulary_id: int) -> UserVocabularyModel | None:
+        """Get vocabulary association for a user and vocabulary item."""
+        result = await self.session.execute(
+            select(UserVocabularyModel).where(
+                UserVocabularyModel.user_id == user_id,
+                UserVocabularyModel.vocabulary_id == vocabulary_id,
+            ),
+        )
+        return result.scalar_one_or_none()
 
 
 class SqlAlchemyLessonRepository(BaseRepository[LessonModel]):

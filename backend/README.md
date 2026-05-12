@@ -151,6 +151,16 @@ alembic revision --autogenerate
 alembic revision
 ```
 
+## Init scripts
+
+To initialize technical lesson data, run:
+
+```bash
+make init-lessons
+```
+
+This command is idempotent and seeds missing grammar concepts from `src/lessons/seed_data.py`.
+
 
 ## Running tests
 

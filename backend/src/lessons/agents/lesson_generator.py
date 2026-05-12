@@ -10,15 +10,18 @@ from langgraph.graph.state import CompiledStateGraph
 
 from config import settings
 from src.infrastructure.database.session import get_standalone_db_session
-from src.lessons.agents.prompts import CURRICULUM_PROMPT, GAP_PROMPT
+from src.lessons.agents.prompts import CURRICULUM_PROMPT, GAP_PROMPT, LESSON_PROMPT
 from src.lessons.agents.schemas import (
     CurriculumPlanSchema,
     GapAnalysis,
+    GeneratedLessonSchema,
     LessonPipelineState,
+    LessonSummarySchema,
     StudentProfileSchema,
     UserGrammarSnapshot,
 )
-from src.lessons.enums import LessonStatusEnum
+from src.lessons.enums import LessonStatusEnum, TaskTypeEnum
+from src.lessons.services import LessonService
 from src.lessons.uow import SqlAlchemyLessonUnitOfWork
 from src.users.dependencies import get_user_service, get_user_uow
 from src.users.models import StudentProfileModel
@@ -133,6 +136,24 @@ def _get_llm_strict() -> ChatGoogleGenerativeAI:
     )
 
 
+def get_llm() -> ChatGoogleGenerativeAI:
+    """Create default lesson generation LLM client."""
+    return ChatGoogleGenerativeAI(
+        model="gemini-3.1-flash-lite-preview",
+        temperature=0.8,
+        api_key=settings.gemini_api_key,
+    )
+
+
+def _lesson_duration_to_seconds(duration: Any) -> int:
+    value = getattr(duration, "value", duration)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.endswith("min"):
+        return int(value.removesuffix("min")) * 60
+    raise ValueError(f"Unsupported lesson duration: {duration}")
+
+
 async def analyze_gaps(state: LessonPipelineState) -> LessonPipelineState:
     """Analyze learning gaps using LLM."""
     preanalysis = _deterministic_preanalysis(state)
@@ -162,15 +183,154 @@ async def plan_curriculum(state: LessonPipelineState) -> LessonPipelineState:
     result = await chain.ainvoke(
         {
             "lesson_batch_size": LESSON_BATCH_SIZE,
-            "level": profile.level,
+            "level": profile.level.value,
             "goal": profile.goal,
             "interests": profile.interests,
             "weak_areas": profile.weak_areas,
-            "past_topics": state.get("past_lessons", []),
-            "gap_json": json.dumps(state["gap_analysis"].model_dump_json()),
+            "past_topics": json.dumps(state.get("past_lessons", [])),
+            "gap_json": state["gap_analysis"].model_dump_json(),
         }
     )
     state["curriculum"] = CurriculumPlanSchema(**result)
+    return state
+
+
+# ── 4. generate_lessons ───────────────────────────────────────────────────────
+async def _generate_lesson(
+    state: LessonPipelineState,
+    summary: LessonSummarySchema,
+    previous_lessons: list[GeneratedLessonSchema],
+) -> GeneratedLessonSchema:
+    profile = state["profile"]
+    gap_analysis = state["gap_analysis"]
+    if profile is None:
+        raise ValueError("Profile is required for lesson generation")
+    prev_context = [
+        {
+            "topic": lesson.topic,
+            "grammar_focus": lesson.grammar_focus,
+            "vocabulary": [v.word for v in lesson.vocabulary],
+            "task_types": [t.task_type.value for t in lesson.tasks],
+        }
+        for lesson in previous_lessons
+    ]
+
+    chain = LESSON_PROMPT | get_llm() | JsonOutputParser()
+    result = await chain.ainvoke(
+        {
+            "lesson_num": summary.order_index + 1,
+            "lesson_batch_size": LESSON_BATCH_SIZE,
+            "level": profile.level.value,
+            "goal": profile.goal,
+            "duration": _lesson_duration_to_seconds(profile.lesson_duration),
+            "tone": gap_analysis.suggested_tone,
+            "native_lang": profile.native_language,
+            "lesson_summary": summary.model_dump_json(),
+            "prev_context": json.dumps(prev_context),
+            "skip_grammar": json.dumps(gap_analysis.known_well),
+        }
+    )
+    return GeneratedLessonSchema(**result)
+
+
+async def generate_lessons(state: LessonPipelineState) -> LessonPipelineState:
+    """Generate detailed lessons from curriculum plan."""
+    generated: list[GeneratedLessonSchema] = []
+    curriculum = state["curriculum"]
+    if curriculum is None:
+        raise ValueError("Curriculum is required for lesson generation")
+
+    for summary in curriculum.lessons:
+        # sequential generation is intentional:
+        # each next lesson receives previous lesson summaries
+        # to support reinforcement and progression
+        lesson = await _generate_lesson(
+            state=state,
+            summary=summary,
+            previous_lessons=generated,
+        )
+
+        generated.append(lesson)
+
+    state["generated_lessons"] = generated
+    return state
+
+
+# ── 7. validate_lessons ──────────────────────────────────────────────────────
+# Validation NEVER uses LLM.
+# LLM only generates.
+# Validation is fully deterministic.
+
+
+def _validate_generated_lesson(lesson: GeneratedLessonSchema, index: int) -> list[str]:
+    errors: list[str] = []
+    total = sum(task.duration for task in lesson.tasks)
+    if total != lesson.duration:
+        errors.append(f"Lesson {index}: task duration {total} != {lesson.duration}")
+
+    if not lesson.tasks or lesson.tasks[0].task_type != TaskTypeEnum.speaking_warmup:
+        errors.append(f"Lesson {index}: first task must be speaking_warmup")
+
+    if not lesson.tasks or lesson.tasks[-1].task_type != TaskTypeEnum.free_talk:
+        errors.append(f"Lesson {index}: last task must be free_talk")
+
+    if not 6 <= len(lesson.vocabulary) <= 10:
+        errors.append(f"Lesson {index}: vocabulary count must be 6-10 ({len(lesson.vocabulary)})")
+
+    task_orders = [task.order for task in lesson.tasks]
+    if task_orders != list(range(len(lesson.tasks))):
+        errors.append(f"Lesson {index}: task order must be sequential from 0")
+
+    valid_task_types = set(TaskTypeEnum)
+    invalid_task_types = [task.task_type for task in lesson.tasks if task.task_type not in valid_task_types]
+    if invalid_task_types:
+        errors.append(f"Lesson {index}: invalid task types {invalid_task_types}")
+
+    return errors
+
+
+def validate_lessons(state: LessonPipelineState) -> LessonPipelineState:
+    """Validate generated lessons deterministically."""
+    errors: list[str] = []
+    state["retry_lesson_index"] = None
+    generated_lessons = state.get("generated_lessons") or []
+
+    if not generated_lessons:
+        errors.append("No lessons generated")
+
+    for index, lesson in enumerate(generated_lessons, 1):
+        lesson_errors = _validate_generated_lesson(lesson=lesson, index=index)
+        if lesson_errors:
+            state["retry_lesson_index"] = index
+            errors.extend(lesson_errors)
+
+    state["validation_errors"] = errors
+    if errors:
+        state["retry_count"] = state.get("retry_count", 0) + 1
+    return state
+
+
+# ── 8. save_to_db ─────────────────────────────────────────────────────────────
+
+
+async def save_to_db(state: LessonPipelineState) -> LessonPipelineState:
+    """Save validated generated lessons to database."""
+    validation_errors = state.get("validation_errors") or []
+    if validation_errors:
+        raise ValueError(f"Generated lessons failed validation: {validation_errors}")
+
+    profile = state.get("profile")
+    if profile is None:
+        raise ValueError("Profile is required for saving lessons")
+
+    async with get_standalone_db_session() as db:
+        lesson_service = LessonService(uow=SqlAlchemyLessonUnitOfWork(session=db))
+        saved_lessons = await lesson_service.save_generated_lessons(
+            user_id=state["user_id"],
+            profile=profile,
+            generated_lessons=state.get("generated_lessons") or [],
+        )
+    state["saved_lesson_ids"] = [lesson.id for lesson in saved_lessons]
     return state
 
 
@@ -181,10 +341,16 @@ def build_lesson_graph() -> CompiledStateGraph[LessonPipelineState, None, Lesson
     builder.add_node("load_learning_context", load_learning_context)
     builder.add_node("analyze_gaps", analyze_gaps)
     builder.add_node("plan_curriculum", plan_curriculum)
+    builder.add_node("generate_lessons", generate_lessons)
+    builder.add_node("validate_lessons", validate_lessons)
+    builder.add_node("save_to_db", save_to_db)
     builder.add_edge(START, "load_learning_context")
     builder.add_edge("load_learning_context", "analyze_gaps")
     builder.add_edge("analyze_gaps", "plan_curriculum")
-    builder.add_edge("plan_curriculum", END)
+    builder.add_edge("plan_curriculum", "generate_lessons")
+    builder.add_edge("generate_lessons", "validate_lessons")
+    builder.add_edge("validate_lessons", "save_to_db")
+    builder.add_edge("save_to_db", END)
     return builder.compile()
 
 
@@ -201,6 +367,13 @@ async def generate_lesson(user_id: int) -> dict[str, Any]:
     logger.info(result["profile"].model_dump_json(indent=2))
     logger.info(result["gap_analysis"].model_dump_json(indent=2))
     logger.info(result["curriculum"].model_dump_json(indent=2))
+    logger.info(
+        json.dumps(
+            [lesson.model_dump(mode="json") for lesson in result["generated_lessons"]],
+            indent=2,
+            ensure_ascii=False,
+        ),
+    )
     return result
 
 

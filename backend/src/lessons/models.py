@@ -9,8 +9,8 @@ from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
 from sqlalchemy_utils import observes
 
 from src.infrastructure.database.base import Base
-from src.lessons.enums import LessonStatusEnum, UserVocabularyStatusEnum
-from src.users.enums import LevelEnum, TaskTypeEnum
+from src.lessons.enums import LessonStatusEnum, TaskTypeEnum, UserVocabularyStatusEnum
+from src.users.enums import LevelEnum
 
 if TYPE_CHECKING:
     from src.users.models import UserModel
@@ -78,7 +78,6 @@ class VocabularyModel(Base):
         "UserVocabularyModel",
         back_populates="vocabulary",
     )
-    lessons: Mapped[list["LessonModel"]] = relationship("LessonModel", back_populates="vocabulary")
 
 
 class UserVocabularyModel(Base):
@@ -109,7 +108,6 @@ class LessonModel(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
     grammar_concept_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("grammar_concepts.id"), nullable=False)
-    vocabulary_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("vocabulary.id"), nullable=False)
     room_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), unique=True, nullable=False, default=uuid.uuid4)
     topic: Mapped[str] = mapped_column(String(length=255), nullable=False)
     grammar_focus: Mapped[str] = mapped_column(String(length=255))
@@ -129,7 +127,6 @@ class LessonModel(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
     user: Mapped["UserModel"] = relationship("UserModel", back_populates="lessons")
     grammar_concept: Mapped[GrammarConceptModel] = relationship("GrammarConceptModel", back_populates="lessons")
-    vocabulary: Mapped[VocabularyModel] = relationship("VocabularyModel", back_populates="lessons")
     lesson_tasks: Mapped[list["LessonTaskModels"]] = relationship("LessonTaskModels", back_populates="lesson")
     mistakes: Mapped[list["MistakeModel"]] = relationship("MistakeModel", back_populates="lesson")
 

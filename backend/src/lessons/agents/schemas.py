@@ -82,10 +82,13 @@ class UserGrammarSnapshot(BaseModel):
 class LessonSummarySchema(BaseModel):
     """Lesson summary schema."""
 
+    order_index: int
     topic: str
     grammar_focus: str
     vocabulary_theme: str
     task_types: list[str]
+    reinforcement_from: list[int | str] = Field(default_factory=list)
+    difficulty_delta: float = 0.0
     builds_on: str | None = None
 
 
@@ -105,6 +108,38 @@ class CurriculumPlanSchema(BaseModel):
     reinforcement_strategy: str
 
 
+class VocabEntrySchema(BaseModel):
+    """Generated lesson vocabulary entry."""
+
+    word: str
+    translation: str
+    example: str
+
+
+class TaskEntrySchema(TaskSchema):
+    """Generated lesson task entry."""
+
+    order: int
+    agent_openers: list[str]
+
+
+class GeneratedLessonSchema(BaseModel):
+    """
+    Transient DTO produced by generation pipeline.
+
+    before persistence into lesson_plans + lesson_tasks.
+    """
+
+    topic: str
+    duration: int
+    objectives: list[str]  # 2-3 конкретные цели
+    grammar_focus: str
+    agent_tone: str
+    vocabulary: list[VocabEntrySchema]
+    tasks: list[TaskEntrySchema]
+    skip_grammar: list[str]
+
+
 class LessonPipelineState(TypedDict):
     """Lesson generation pipeline state."""
 
@@ -116,3 +151,8 @@ class LessonPipelineState(TypedDict):
     past_lessons: NotRequired[list[str]]
     gap_analysis: NotRequired[GapAnalysis]
     curriculum: NotRequired[CurriculumPlanSchema | None]
+    generated_lessons: NotRequired[list[GeneratedLessonSchema]]
+    validation_errors: NotRequired[list[str]]
+    retry_count: NotRequired[int]
+    retry_lesson_index: NotRequired[int | None]
+    saved_lesson_ids: NotRequired[list[int]]

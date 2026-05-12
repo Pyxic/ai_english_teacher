@@ -76,7 +76,71 @@ RULES:
 - Grammar focus must rotate across the batch
 - Each lesson progressively increases complexity
 - Some vocabulary/items from previous lessons may intentionally reappear for reinforcement
+- reinforcement_from must contain previous lesson order_index values only
 - Reinforcement should feel intentional, not repetitive
+""",
+        )
+    ]
+)
+
+
+LESSON_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        (
+            "user",
+            """
+Generate a detailed lesson plan for lesson {lesson_num} of {lesson_batch_size}.
+Return ONLY JSON, no markdown.
+
+STUDENT:
+- Level: {level} | Goal: {goal} | Duration: {duration} seconds
+- Tone: {tone} | Native language: {native_lang}
+
+THIS LESSON (from curriculum):
+{lesson_summary}
+
+PREVIOUS LESSON CONTEXT (if any):
+{prev_context}
+
+SKIP THESE GRAMMAR TOPICS (student knows them):
+{skip_grammar}
+
+Return:
+{{
+  "topic": "...",
+  "duration": {duration},
+  "objectives": ["...", "..."],
+  "grammar_focus": "...",
+  "agent_tone": "{tone}",
+  "skip_grammar": [...],
+  "vocabulary": [
+    {{"word": "...", "translation": "...", "example": "..."}}
+  ],
+  "tasks": [
+    {{
+      "order": 0,
+      "task_type": "speaking_warmup",
+      "title": "...",
+      "description": "...",
+      "duration": 300,
+      "agent_openers": ["...", "..."]
+    }}
+  ]
+}}
+
+TASK RULES:
+- First task MUST be speaking_warmup (180-300 seconds)
+- Last task MUST be free_talk (300 seconds)
+- Total task duration MUST equal duration exactly
+- Include 6-10 vocabulary words
+- Grammar drill task must target grammar_focus
+- The "task_type" field MUST be exactly one of:
+  - "speaking_warmup"
+  - "grammar_drill"
+  - "vocabulary"
+  - "free_talk"
+- Do NOT invent task type names such as matching, role-play, gap fill, email drafting, or oral presentation.
+- Put those activity details in "title" or "description", not in "task_type".
 """,
         )
     ]

@@ -76,6 +76,10 @@ migrations: ## Show migration history
 migration-current: ## Show current migration revision
 	$(ALEMBIC) current
 
+.PHONY: init-lessons
+init-lessons: ## Initialize technical lesson data
+	$(UV) run python -m src.lessons.init_script
+
 .PHONY: services-up
 services-up: ## Start local dependencies (db, redis, rabbitmq)
 	docker compose up -d --wait db redis rmq
