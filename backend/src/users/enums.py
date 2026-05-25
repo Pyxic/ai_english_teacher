@@ -28,6 +28,7 @@ class LevelConfidenceEnum(Enum):
     sure = "sure"
     approx = "approx"
     no_idea = "no_idea"
+    self_assessed = "self_assessed"
 
 
 class LessonDurationEnum(Enum):

@@ -35,8 +35,8 @@ class UserModel(Base):
     profile: Mapped[StudentProfileModel | None] = relationship(
         back_populates="user", uselist=False, cascade="all, delete-orphan"
     )
-    lessons: Mapped[list[LessonModel]] = relationship("LessonModel", back_populates="user")
     user_vocabulary: Mapped[list[UserVocabularyModel]] = relationship("UserVocabularyModel", back_populates="user")
+    lessons: Mapped[list[LessonModel]] = relationship("LessonModel", back_populates="user")
 
 
 class StudentProfileModel(Base):

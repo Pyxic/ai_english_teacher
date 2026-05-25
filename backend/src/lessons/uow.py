@@ -5,12 +5,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.lessons.repository import (
     GrammarConceptRepository,
+    LessonGenerationJobRepository,
+    LessonMessageRepository,
     LessonRepository,
     LessonTaskRepository,
+    LessonVocabularyRepository,
     MistakeRepository,
     SqlAlchemyGrammarConceptRepository,
+    SqlAlchemyLessonGenerationJobRepository,
+    SqlAlchemyLessonMessageRepository,
     SqlAlchemyLessonRepository,
     SqlAlchemyLessonTaskRepository,
+    SqlAlchemyLessonVocabularyRepository,
     SqlAlchemyMistakeRepository,
     SqlAlchemyUserVocabularyRepository,
     SqlAlchemyVocabularyRepository,
@@ -41,6 +47,11 @@ class LessonUnitOfWork(Protocol):
         ...
 
     @property
+    def lesson_vocabulary(self) -> LessonVocabularyRepository:
+        """Lesson vocabulary repository."""
+        ...
+
+    @property
     def lessons(self) -> LessonRepository:
         """Lesson repository."""
         ...
@@ -48,6 +59,16 @@ class LessonUnitOfWork(Protocol):
     @property
     def lesson_tasks(self) -> LessonTaskRepository:
         """Lesson task repository."""
+        ...
+
+    @property
+    def lesson_messages(self) -> LessonMessageRepository:
+        """Lesson dialog message repository."""
+        ...
+
+    @property
+    def lesson_generation_jobs(self) -> LessonGenerationJobRepository:
+        """Lesson generation job repository."""
         ...
 
     @property
@@ -95,6 +116,9 @@ class SqlAlchemyLessonUnitOfWork:
         self._user_vocabulary_repo: SqlAlchemyUserVocabularyRepository | None = None
         self._lesson_repo: SqlAlchemyLessonRepository | None = None
         self._lesson_task_repo: SqlAlchemyLessonTaskRepository | None = None
+        self._lesson_message_repo: SqlAlchemyLessonMessageRepository | None = None
+        self._lesson_generation_job_repo: SqlAlchemyLessonGenerationJobRepository | None = None
+        self._lesson_vocabulary_repo: SqlAlchemyLessonVocabularyRepository | None = None
         self._mistake_repo: SqlAlchemyMistakeRepository | None = None
 
     async def __aenter__(self) -> Self:
@@ -155,6 +179,17 @@ class SqlAlchemyLessonUnitOfWork:
         return self._user_vocabulary_repo
 
     @property
+    def lesson_vocabulary(self) -> LessonVocabularyRepository:
+        """Lazy-loaded lesson vocabulary repository.
+
+        Returns:
+            Lesson vocabulary repository instance.
+        """
+        if self._lesson_vocabulary_repo is None:
+            self._lesson_vocabulary_repo = SqlAlchemyLessonVocabularyRepository(session=self._session)
+        return self._lesson_vocabulary_repo
+
+    @property
     def lessons(self) -> LessonRepository:
         """Lazy-loaded lesson repository.
 
@@ -175,6 +210,28 @@ class SqlAlchemyLessonUnitOfWork:
         if self._lesson_task_repo is None:
             self._lesson_task_repo = SqlAlchemyLessonTaskRepository(session=self._session)
         return self._lesson_task_repo
+
+    @property
+    def lesson_messages(self) -> LessonMessageRepository:
+        """Lazy-loaded lesson dialog message repository.
+
+        Returns:
+            Lesson message repository instance.
+        """
+        if self._lesson_message_repo is None:
+            self._lesson_message_repo = SqlAlchemyLessonMessageRepository(session=self._session)
+        return self._lesson_message_repo
+
+    @property
+    def lesson_generation_jobs(self) -> LessonGenerationJobRepository:
+        """Lazy-loaded lesson generation job repository.
+
+        Returns:
+            Lesson generation job repository instance.
+        """
+        if self._lesson_generation_job_repo is None:
+            self._lesson_generation_job_repo = SqlAlchemyLessonGenerationJobRepository(session=self._session)
+        return self._lesson_generation_job_repo
 
     @property
     def mistakes(self) -> MistakeRepository:

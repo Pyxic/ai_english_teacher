@@ -110,12 +110,13 @@ celerybeat.pid
 
 # Environments
 .env
-.venv
+# .venv
 env/
 venv/
 ENV/
 env.bak/
 venv.bak/
+local_models/
 
 # Spyder project settings
 .spyderproject

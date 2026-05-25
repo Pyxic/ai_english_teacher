@@ -29,6 +29,7 @@ from prometheus_fastapi_instrumentator.instrumentation import (
 
 from config.settings import settings
 from src.infrastructure.database.engine import setup_db
+from src.infrastructure.database.model_loader import load_all_models
 from src.infrastructure.rabbit.lifespan import init_rabbit, shutdown_rabbit
 from src.infrastructure.redis.lifespan import init_redis, shutdown_redis
 
@@ -145,6 +146,7 @@ async def lifespan_setup(
     :return: function that actually performs actions.
     """
     app.middleware_stack = None
+    load_all_models()
     setup_db(app)
     setup_opentelemetry(app)
     init_redis(app)

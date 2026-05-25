@@ -161,6 +161,45 @@ make init-lessons
 
 This command is idempotent and seeds missing grammar concepts from `src/lessons/seed_data.py`.
 
+## Local Piper TTS
+
+The realtime English teacher agent uses cloud TTS by default. To run it with local Piper TTS, install or download a Piper voice model outside the repository and point the backend settings at the model files.
+
+Required file:
+
+- `*.onnx` Piper voice model, for example `en_US-lessac-medium.onnx`
+
+Optional file:
+
+- `*.onnx.json` voice config file, usually shipped beside the model
+
+Environment variables:
+
+```bash
+TTS_PROVIDER="piper"
+PIPER_MODEL_PATH="/absolute/path/to/en_US-lessac-medium.onnx"
+PIPER_CONFIG_PATH="/absolute/path/to/en_US-lessac-medium.onnx.json"
+PIPER_SAMPLE_RATE="22050"
+PIPER_SPEAKER_ID=""
+PIPER_LENGTH_SCALE="1.0"
+PIPER_VOLUME="1.0"
+PIPER_USE_CUDA="False"
+```
+
+`PIPER_MODEL_PATH` is required when `TTS_PROVIDER=piper`. `PIPER_CONFIG_PATH` and `PIPER_SPEAKER_ID` are optional. Set `PIPER_SAMPLE_RATE` to the sample rate of the selected voice model; the plugin validates Piper output before passing audio to LiveKit.
+
+To switch back to cloud TTS, remove `TTS_PROVIDER` or set:
+
+```bash
+TTS_PROVIDER="cloud"
+```
+
+Then run the worker as usual. For local console runs that target a lesson:
+
+```bash
+uv run python src/lessons/realtime_agents/teacher_agent.py console --user-id 1 --lesson-id 1
+```
+
 
 ## Running tests
 

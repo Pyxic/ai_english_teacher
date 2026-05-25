@@ -19,6 +19,13 @@ class LogLevel(enum.StrEnum):
     FATAL = "FATAL"
 
 
+class TTSProvider(enum.StrEnum):
+    """Supported realtime agent TTS providers."""
+
+    CLOUD = "cloud"
+    PIPER = "piper"
+
+
 class Settings(BaseSettings):
     """
     Application settings.
@@ -67,6 +74,52 @@ class Settings(BaseSettings):
     opentelemetry_endpoint: str | None = None
 
     gemini_api_key: str | None = None
+
+    xai_api_key: str | None = None
+
+    # LiveKit
+    livekit_url: str
+    livekit_api_key: str
+    livekit_api_secret: str
+
+    # Groq API (free alternative for LLM)
+    groq_api_key: str = ""
+
+    # Realtime agent TTS
+    tts_provider: TTSProvider = TTSProvider.CLOUD
+    piper_model_path: Path | None = None
+    piper_config_path: Path | None = None
+    piper_speaker_id: int | None = None
+    piper_length_scale: float = 1.0
+    piper_volume: float = 1.0
+    piper_sample_rate: int = 22050
+    piper_use_cuda: bool = False
+
+    def validate_piper_tts_config(self) -> None:
+        """Validate local Piper TTS settings when Piper is explicitly selected."""
+        if self.tts_provider != TTSProvider.PIPER:
+            return
+
+        if self.piper_model_path is None:
+            raise ValueError("PIPER_MODEL_PATH is required when TTS_PROVIDER=piper")
+
+        model_path = self.piper_model_path.expanduser()
+        if not model_path.is_file():
+            raise ValueError(f"Piper model file does not exist: {model_path}")
+
+        if self.piper_config_path is not None:
+            config_path = self.piper_config_path.expanduser()
+            if not config_path.is_file():
+                raise ValueError(f"Piper config file does not exist: {config_path}")
+
+        if self.piper_sample_rate <= 0:
+            raise ValueError("PIPER_SAMPLE_RATE must be greater than 0")
+
+        if self.piper_length_scale <= 0:
+            raise ValueError("PIPER_LENGTH_SCALE must be greater than 0")
+
+        if self.piper_volume <= 0:
+            raise ValueError("PIPER_VOLUME must be greater than 0")
 
     @property
     def db_url(self) -> URL:

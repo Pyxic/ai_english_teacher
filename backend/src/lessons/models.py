@@ -3,13 +3,32 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from slugify import slugify
-from sqlalchemy import ARRAY, UUID, BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    ARRAY,
+    JSON,
+    UUID,
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
 from sqlalchemy_utils import observes
 
 from src.infrastructure.database.base import Base
-from src.lessons.enums import LessonStatusEnum, TaskTypeEnum, UserVocabularyStatusEnum
+from src.lessons.enums import (
+    LessonGenerationJobStatusEnum,
+    LessonGenerationJobTriggerEnum,
+    LessonStatusEnum,
+    TaskTypeEnum,
+    UserVocabularyStatusEnum,
+)
 from src.users.enums import LevelEnum
 
 if TYPE_CHECKING:
@@ -78,6 +97,10 @@ class VocabularyModel(Base):
         "UserVocabularyModel",
         back_populates="vocabulary",
     )
+    lesson_vocabulary: Mapped[list["LessonVocabularyModel"]] = relationship(
+        "LessonVocabularyModel",
+        back_populates="vocabulary",
+    )
 
 
 class UserVocabularyModel(Base):
@@ -100,6 +123,20 @@ class UserVocabularyModel(Base):
     vocabulary: Mapped[VocabularyModel] = relationship("VocabularyModel", back_populates="user_vocabulary")
 
 
+class LessonVocabularyModel(Base):
+    """Lesson vocabulary association database model."""
+
+    __tablename__ = "lesson_vocabulary"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    lesson_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("lessons.id"), nullable=False)
+    vocabulary_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("vocabulary.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    lesson: Mapped["LessonModel"] = relationship("LessonModel", back_populates="lesson_vocabulary")
+    vocabulary: Mapped["VocabularyModel"] = relationship("VocabularyModel", back_populates="lesson_vocabulary")
+
+
 class LessonModel(Base):
     """Lesson database model."""
 
@@ -116,7 +153,6 @@ class LessonModel(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
     duration: Mapped[int] = mapped_column(Integer, nullable=False)
-    transcript: Mapped[str] = mapped_column(Text, nullable=True)
     report: Mapped[str] = mapped_column(Text, nullable=True)
     status: Mapped[LessonStatusEnum] = mapped_column(
         SAEnum(LessonStatusEnum, name="lesson_status_enum"),
@@ -129,6 +165,65 @@ class LessonModel(Base):
     grammar_concept: Mapped[GrammarConceptModel] = relationship("GrammarConceptModel", back_populates="lessons")
     lesson_tasks: Mapped[list["LessonTaskModels"]] = relationship("LessonTaskModels", back_populates="lesson")
     mistakes: Mapped[list["MistakeModel"]] = relationship("MistakeModel", back_populates="lesson")
+    lesson_vocabulary: Mapped[list["LessonVocabularyModel"]] = relationship(
+        "LessonVocabularyModel",
+        back_populates="lesson",
+    )
+    lesson_messages: Mapped[list["LessonMessagesModel"]] = relationship(
+        "LessonMessagesModel",
+        back_populates="lesson",
+        order_by="LessonMessagesModel.sequence",
+    )
+
+
+class LessonGenerationJobModel(Base):
+    """Durable status record for background lesson generation."""
+
+    __tablename__ = "lesson_generation_jobs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False, index=True)
+    status: Mapped[LessonGenerationJobStatusEnum] = mapped_column(
+        SAEnum(LessonGenerationJobStatusEnum, name="lesson_generation_job_status_enum"),
+        nullable=False,
+        default=LessonGenerationJobStatusEnum.pending,
+        index=True,
+    )
+    trigger: Mapped[LessonGenerationJobTriggerEnum] = mapped_column(
+        SAEnum(LessonGenerationJobTriggerEnum, name="lesson_generation_job_trigger_enum"),
+        nullable=False,
+    )
+    requested_lessons_count: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    saved_lesson_ids: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(length=120), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class LessonMessagesModel(Base):
+    """Ordered dialog message captured during a realtime lesson."""
+
+    __tablename__ = "lesson_messages"
+    __table_args__ = (
+        UniqueConstraint("lesson_id", "sequence", name="uq_lesson_messages_lesson_sequence"),
+        UniqueConstraint("lesson_id", "source_message_id", name="uq_lesson_messages_lesson_source_message_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    lesson_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("lessons.id"), nullable=False, index=True)
+    role: Mapped[str] = mapped_column(String(length=32), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_message_id: Mapped[str | None] = mapped_column(String(length=120), nullable=True)
+    transcript_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    message_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    source_created_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    lesson: Mapped[LessonModel] = relationship("LessonModel", back_populates="lesson_messages")
 
 
 class LessonTaskModels(Base):

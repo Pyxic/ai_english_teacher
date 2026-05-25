@@ -72,6 +72,18 @@ class ProfileRepository(Protocol):
         """Update or create user profile."""
         ...
 
+    async def update(
+        self,
+        id_value: Any,
+        *,
+        with_refresh: bool = False,
+        filters: dict[str, Any] | None = None,
+        values: dict[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> StudentProfileModel | None:
+        """Update user profile by ID."""
+        ...
+
 
 class SqlAlchemyUserRepository(BaseRepository[UserModel]):
     """SQLAlchemy implementation of user repository.

@@ -20,6 +20,23 @@ class LessonStatusEnum(Enum):
     archived = "archived"
 
 
+class LessonGenerationJobStatusEnum(Enum):
+    """Lesson generation job status."""
+
+    pending = "pending"
+    running = "running"
+    succeeded = "succeeded"
+    failed = "failed"
+
+
+class LessonGenerationJobTriggerEnum(Enum):
+    """Lesson generation job trigger."""
+
+    manual = "manual"
+    onboarding = "onboarding"
+    auto_buffer = "auto_buffer"
+
+
 class TaskTypeEnum(Enum):
     """Lesson task type."""
 

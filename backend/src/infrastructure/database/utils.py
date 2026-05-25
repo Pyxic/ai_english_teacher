@@ -1,8 +1,34 @@
+import asyncio
+from collections.abc import Awaitable, Callable
+from typing import Concatenate
+
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from config.settings import settings
+from src.infrastructure.database.model_loader import load_all_models
+from src.infrastructure.database.session import get_standalone_db_session
+
+
+async def wrap_db_ctx[**P, T](
+    func: Callable[Concatenate[AsyncSession, P], Awaitable[T]],
+    *args: P.args,
+    **kwargs: P.kwargs,
+) -> T:
+    """Run async function inside standalone SQLAlchemy session context."""
+    load_all_models()
+    async with get_standalone_db_session() as session:
+        return await func(session, *args, **kwargs)
+
+
+def async_to_sync[**P, T](
+    func: Callable[Concatenate[AsyncSession, P], Awaitable[T]],
+    *args: P.args,
+    **kwargs: P.kwargs,
+) -> T:
+    """Run async database function from synchronous code."""
+    return asyncio.run(wrap_db_ctx(func, *args, **kwargs))
 
 
 def _ensure_test_database_context() -> None:
