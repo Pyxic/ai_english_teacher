@@ -1,7 +1,8 @@
 from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta
 from typing import Any, Protocol
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -57,6 +58,30 @@ class UserVocabularyRepository(Protocol):
 
     async def get_by_user_and_vocabulary(self, user_id: int, vocabulary_id: int) -> UserVocabularyModel | None:
         """Get vocabulary association for a user and vocabulary item."""
+        ...
+
+    async def get_by_user_and_vocabulary_ids(
+        self,
+        user_id: int,
+        vocabulary_ids: Sequence[int],
+    ) -> Sequence[UserVocabularyModel]:
+        """Get vocabulary associations for a user and a bounded set of vocabulary items."""
+        ...
+
+    async def list_for_user(
+        self,
+        *,
+        user_id: int,
+        status: Any | None = None,
+        search: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[Sequence[UserVocabularyModel], int]:
+        """List user vocabulary with joined vocabulary details and total count."""
+        ...
+
+    async def count_by_status_for_user(self, user_id: int) -> dict[str, int]:
+        """Count user vocabulary entries grouped by status."""
         ...
 
     async def update(
@@ -136,8 +161,8 @@ class LessonRepository(Protocol):
         """Get recent lessons for a user with tasks eagerly loaded."""
         ...
 
-    async def get_uncompleted_queue_by_user_id(self, user_id: int) -> Sequence[LessonModel]:
-        """Get uncompleted lessons for a user in playable order."""
+    async def get_lesson_list_by_user_id(self, user_id: int) -> Sequence[LessonModel]:
+        """Get visible lessons for a user in dashboard order."""
         ...
 
     async def count_uncompleted_by_user_id(self, user_id: int) -> int:
@@ -286,6 +311,79 @@ class SqlAlchemyUserVocabularyRepository(BaseRepository[UserVocabularyModel]):
         )
         return result.scalar_one_or_none()
 
+    async def get_by_user_and_vocabulary_ids(
+        self,
+        user_id: int,
+        vocabulary_ids: Sequence[int],
+    ) -> Sequence[UserVocabularyModel]:
+        """Get vocabulary associations for a user and a bounded set of vocabulary items."""
+        if not vocabulary_ids:
+            return []
+        result = await self.session.execute(
+            select(UserVocabularyModel).where(
+                UserVocabularyModel.user_id == user_id,
+                UserVocabularyModel.vocabulary_id.in_(vocabulary_ids),
+            )
+        )
+        return result.scalars().all()
+
+    def _user_vocabulary_filters(
+        self,
+        *,
+        user_id: int,
+        status: Any | None = None,
+        search: str | None = None,
+    ) -> list[Any]:
+        filters: list[Any] = [UserVocabularyModel.user_id == user_id]
+        if status is not None:
+            filters.append(UserVocabularyModel.status == status)
+        if search:
+            pattern = f"%{search}%"
+            filters.append(
+                or_(
+                    VocabularyModel.word.ilike(pattern),
+                    VocabularyModel.lemma.ilike(pattern),
+                    VocabularyModel.translation.ilike(pattern),
+                )
+            )
+        return filters
+
+    async def list_for_user(
+        self,
+        *,
+        user_id: int,
+        status: Any | None = None,
+        search: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[Sequence[UserVocabularyModel], int]:
+        """List user vocabulary with joined vocabulary details and total count."""
+        filters = self._user_vocabulary_filters(user_id=user_id, status=status, search=search)
+        total_result = await self.session.execute(
+            select(func.count(UserVocabularyModel.id))
+            .join(VocabularyModel, UserVocabularyModel.vocabulary_id == VocabularyModel.id)
+            .where(*filters)
+        )
+        items_result = await self.session.execute(
+            select(UserVocabularyModel)
+            .join(VocabularyModel, UserVocabularyModel.vocabulary_id == VocabularyModel.id)
+            .where(*filters)
+            .options(selectinload(UserVocabularyModel.vocabulary))
+            .order_by(UserVocabularyModel.updated_at.desc(), VocabularyModel.word.asc(), UserVocabularyModel.id.asc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return items_result.scalars().all(), int(total_result.scalar_one())
+
+    async def count_by_status_for_user(self, user_id: int) -> dict[str, int]:
+        """Count user vocabulary entries grouped by status."""
+        result = await self.session.execute(
+            select(UserVocabularyModel.status, func.count(UserVocabularyModel.id))
+            .where(UserVocabularyModel.user_id == user_id)
+            .group_by(UserVocabularyModel.status)
+        )
+        return {status.value: int(count) for status, count in result.all()}
+
 
 class SqlAlchemyLessonVocabularyRepository(BaseRepository[LessonVocabularyModel]):
     """SQLAlchemy implementation of LessonVocabularyRepository."""
@@ -355,18 +453,13 @@ class SqlAlchemyLessonRepository(BaseRepository[LessonModel]):
         result = await self.session.execute(query)
         return result.scalars().all()
 
-    async def get_uncompleted_queue_by_user_id(self, user_id: int) -> Sequence[LessonModel]:
-        """Get user lessons that are still available to play."""
-        completed_statuses = (
-            LessonStatusEnum.finished,
-            LessonStatusEnum.analyzed,
-            LessonStatusEnum.archived,
-        )
+    async def get_lesson_list_by_user_id(self, user_id: int) -> Sequence[LessonModel]:
+        """Get user lessons that should stay visible in the dashboard."""
         result = await self.session.execute(
             select(LessonModel)
             .where(
                 LessonModel.user_id == user_id,
-                LessonModel.status.not_in(completed_statuses),
+                LessonModel.status != LessonStatusEnum.archived,
             )
             .options(
                 selectinload(LessonModel.lesson_tasks),
@@ -390,6 +483,17 @@ class SqlAlchemyLessonRepository(BaseRepository[LessonModel]):
             )
         )
         return int(result.scalar_one())
+
+    async def get_stale_finished_lessons(self, hours: int = 24) -> Sequence[LessonModel]:
+        """Get lessons that are finished but not analyzed for more than specified hours."""
+        cutoff_time = datetime.now() - timedelta(hours=hours)
+        result = await self.session.execute(
+            select(LessonModel).where(
+                LessonModel.status == LessonStatusEnum.finished,
+                LessonModel.finished_at < cutoff_time,
+            )
+        )
+        return result.scalars().all()
 
 
 class SqlAlchemyLessonTaskRepository(BaseRepository[LessonTaskModels]):

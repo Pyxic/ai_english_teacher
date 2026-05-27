@@ -1,7 +1,7 @@
 from collections.abc import Callable
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Query
 from fastapi.security import HTTPAuthorizationCredentials
 from httpx import ASGITransport, AsyncClient
 from starlette import status
@@ -65,7 +65,18 @@ async def test_validation_error_contract(
     make_auth_headers: Callable[[dict[str, Any]], dict[str, str]],
 ) -> None:
     """Test 422 validation error response contract."""
-    url = fastapi_app.url_path_for("get_dummy_models")
+
+    async def validation_route(limit: Annotated[int, Query(ge=1)]) -> dict[str, int]:
+        return {"limit": limit}
+
+    fastapi_app.add_api_route(
+        "/api/test/validation",
+        validation_route,
+        methods=["GET"],
+        name="test_validation_route",
+    )
+
+    url = fastapi_app.url_path_for("test_validation_route")
     response = await client.get(
         url,
         params={"limit": 0},

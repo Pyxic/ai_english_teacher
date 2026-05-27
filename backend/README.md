@@ -42,23 +42,14 @@ docker compose build
 $ tree "backend"
 backend
 ├── __main__.py  # Startup script.
-├── apps  # Feature-first domain modules.
-│   └── dummy
-│       ├── api.py  # Endpoints for dummy domain.
-│       ├── service.py  # Business use-cases.
-│       ├── repository.py  # Repository contract and implementation.
-│       ├── models.py  # SQLAlchemy models for domain.
-│       ├── schemas.py  # Pydantic request/response DTOs.
-│       └── uow.py  # Unit of work for domain transaction scope.
 ├── config  # Application settings/configuration.
-├── db
-│   ├── migrations  # Alembic migrations.
-│   └── repositories  # Reusable infrastructure repositories.
-├── presentation  # Transport/API assembly.
-│   ├── app.py  # FastAPI app factory.
-│   ├── lifespan.py
-│   └── api/router.py  # Main API router wiring.
-└── services  # External service integrations (redis/rabbit).
+└── src
+    ├── auth  # Authentication module.
+    ├── users  # User and profile module.
+    ├── lessons  # Lesson generation and voice-session module.
+    ├── monitoring  # Health, redis, and rabbit checks.
+    ├── infrastructure  # Database, redis, and rabbit adapters.
+    └── core  # FastAPI app factory, router, lifespan, and middleware.
 ```
 
 ## Configuration

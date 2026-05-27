@@ -27,10 +27,6 @@ dev: ## Run app with autoreload
 test: ## Run all tests
 	$(PYTEST) -vv .
 
-.PHONY: test-dummy
-test-dummy: ## Run dummy module tests only
-	$(PYTEST) -vv tests/test_dummy.py
-
 .PHONY: lint
 lint: ## Run linters (ruff + mypy)
 	$(UV) run ruff check --output-format=concise .
@@ -79,6 +75,18 @@ migration-current: ## Show current migration revision
 .PHONY: init-lessons
 init-lessons: ## Initialize technical lesson data
 	$(UV) run python -m src.lessons.init_script
+
+.PHONY: celeryworker
+celeryworker: ## Run Celery worker for background tasks
+	PYTHONPATH=$(PWD) $(UV) run celery -A config_celery.app worker --loglevel=INFO
+
+.PHONY: celeryworker-dev
+celeryworker-dev: ## Run Celery worker with DEBUG logging
+	PYTHONPATH=$(PWD) $(UV) run celery -A config_celery.app worker --loglevel=DEBUG
+
+.PHONY: celerybeat
+celerybeat: ## Run Celery beat scheduler for periodic tasks
+	PYTHONPATH=$(PWD) $(UV) run celery -A config_celery.app beat --loglevel=INFO
 
 .PHONY: services-up
 services-up: ## Start local dependencies (db, redis, rabbitmq)

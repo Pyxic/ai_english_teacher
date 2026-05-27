@@ -385,8 +385,8 @@ async def test_lesson_generation_job_polling_is_owner_scoped(dbsession: AsyncSes
         await service.get_generation_job(user_id=other_user.id, job_id=job.id)
 
 
-async def test_lesson_queue_excludes_completed_lessons_and_includes_active_job(dbsession: AsyncSession) -> None:
-    """Test queue DTO includes playable lessons and active generation state."""
+async def test_lesson_queue_includes_completed_lessons_and_active_job(dbsession: AsyncSession) -> None:
+    """Test queue DTO includes visible lessons and active generation state."""
     user = await _create_user_with_profile(dbsession, email="queue-generation@example.com")
     service = LessonService(uow=SqlAlchemyLessonUnitOfWork(session=dbsession))
     saved_lessons = await service.save_generated_lessons(
@@ -402,7 +402,8 @@ async def test_lesson_queue_excludes_completed_lessons_and_includes_active_job(d
 
     queue = await generation_service.get_queue(user_id=user.id)
 
-    assert [lesson.id for lesson in queue.lessons] == [saved_lessons[1].id]
+    assert [lesson.id for lesson in queue.lessons] == [saved_lessons[0].id, saved_lessons[1].id]
+    assert queue.lessons[0].status == LessonStatusEnum.finished
     assert queue.generation_job is not None
     assert queue.generation_job.id == active_job.id
 

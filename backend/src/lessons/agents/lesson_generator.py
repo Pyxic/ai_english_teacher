@@ -88,7 +88,7 @@ def _deterministic_preanalysis(state: LessonPipelineState) -> dict[str, Any]:
 
 def _get_llm_strict() -> ChatGoogleGenerativeAI:
     return ChatGoogleGenerativeAI(
-        model="gemini-3.1-flash-lite-preview",
+        model="gemini-3.5-flash",
         temperature=0.3,
         api_key=settings.gemini_api_key,
     )
@@ -97,7 +97,7 @@ def _get_llm_strict() -> ChatGoogleGenerativeAI:
 def get_llm() -> ChatGoogleGenerativeAI:
     """Create default lesson generation LLM client."""
     return ChatGoogleGenerativeAI(
-        model="gemini-3.1-flash-lite-preview",
+        model="gemini-3.5-flash",
         temperature=0.8,
         api_key=settings.gemini_api_key,
     )

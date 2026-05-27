@@ -28,7 +28,12 @@ from src.lessons.models import (
     VocabularyModel,
 )
 from src.lessons.realtime_agents.persistence_service import TeacherPersistenceService
-from src.lessons.realtime_agents.teacher_agent import EnglishTeacherAgent
+from src.lessons.realtime_agents.teacher_agent import (
+    LOCAL_LESSON_ID_ENV,
+    LOCAL_USER_ID_ENV,
+    EnglishTeacherAgent,
+    _resolve_job_metadata,
+)
 from src.users.enums import GoalEnum, LessonDurationEnum, LevelConfidenceEnum, LevelEnum, StudyFrequencyEnum
 from src.users.models import StudentProfileModel, UserModel
 
@@ -39,7 +44,7 @@ def call_tool(method: object) -> Callable[..., Awaitable[T]]:
     return cast(Callable[..., Awaitable[T]], method)
 
 
-class DummyTeacherPersistence:
+class FakeTeacherPersistence:
     def __init__(self) -> None:
         self.saved_messages = []
         self.finish_saved_message_count = 0
@@ -65,8 +70,8 @@ class DummyTeacherPersistence:
 
 
 @pytest.fixture
-def dummy_persistence() -> DummyTeacherPersistence:
-    return DummyTeacherPersistence()
+def fake_persistence() -> FakeTeacherPersistence:
+    return FakeTeacherPersistence()
 
 
 @pytest.fixture
@@ -97,14 +102,29 @@ def lesson_context():
     }
 
 
-def test_agent_initialization(lesson_context, dummy_persistence):
+def test_agent_initialization(lesson_context, fake_persistence):
     """Test that agent initializes with correct instructions."""
-    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=dummy_persistence)
+    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=fake_persistence)
 
     assert agent is not None
     assert agent.lesson_context == lesson_context
     assert "Maria" in agent.instructions
     assert "past simple" in agent.instructions
+
+
+def test_resolve_job_metadata_requires_user_and_lesson_ids() -> None:
+    with pytest.raises(ValueError, match="user_id is required"):
+        _resolve_job_metadata("{}")
+
+    with pytest.raises(ValueError, match="lesson_id is required"):
+        _resolve_job_metadata('{"user_id": 1}')
+
+
+def test_resolve_job_metadata_preserves_local_console_env_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(LOCAL_USER_ID_ENV, "11")
+    monkeypatch.setenv(LOCAL_LESSON_ID_ENV, "22")
+
+    assert _resolve_job_metadata(None) == (11, 22)
 
 
 # =============================================================================
@@ -113,9 +133,9 @@ def test_agent_initialization(lesson_context, dummy_persistence):
 
 
 @pytest.mark.asyncio
-async def test_correct_grammar_tool_records_correction(lesson_context, dummy_persistence):
+async def test_correct_grammar_tool_records_correction(lesson_context, fake_persistence):
     """Test direct correct_grammar tool behavior."""
-    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=dummy_persistence)
+    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=fake_persistence)
 
     result = await agent.correct_grammar(
         context=None,
@@ -129,9 +149,9 @@ async def test_correct_grammar_tool_records_correction(lesson_context, dummy_per
 
 
 @pytest.mark.asyncio
-async def test_grammar_correction_limit(lesson_context, dummy_persistence):
+async def test_grammar_correction_limit(lesson_context, fake_persistence):
     """Test that grammar corrections are limited to 3 per lesson."""
-    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=dummy_persistence)
+    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=fake_persistence)
 
     for _ in range(3):
         await call_tool(agent.correct_grammar)(
@@ -151,9 +171,9 @@ async def test_grammar_correction_limit(lesson_context, dummy_persistence):
 
 
 @pytest.mark.asyncio
-async def test_update_student_level_requires_minimum_exchanges(lesson_context, dummy_persistence):
+async def test_update_student_level_requires_minimum_exchanges(lesson_context, fake_persistence):
     """Test that update_student_level requires minimum 5 exchanges"""
-    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=dummy_persistence)
+    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=fake_persistence)
 
     # Only 3 exchanges
     agent.exchange_count = 3
@@ -168,9 +188,9 @@ async def test_update_student_level_requires_minimum_exchanges(lesson_context, d
 
 
 @pytest.mark.asyncio
-async def test_update_student_level_validates_level(lesson_context, dummy_persistence):
+async def test_update_student_level_validates_level(lesson_context, fake_persistence):
     """Test that update_student_level validates CEFR level"""
-    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=dummy_persistence)
+    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=fake_persistence)
     agent.exchange_count = 10  # Set sufficient exchanges
 
     # Test invalid level
@@ -188,9 +208,9 @@ async def test_update_student_level_validates_level(lesson_context, dummy_persis
 
 
 @pytest.mark.asyncio
-async def test_exchange_count_tracking(lesson_context, dummy_persistence):
+async def test_exchange_count_tracking(lesson_context, fake_persistence):
     """Test that exchange count is tracked on user turn completion"""
-    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=dummy_persistence)
+    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=fake_persistence)
 
     # Initial count should be 0
     assert agent.exchange_count == 0
@@ -207,8 +227,8 @@ async def test_exchange_count_tracking(lesson_context, dummy_persistence):
 
 
 @pytest.mark.asyncio
-async def test_conversation_item_added_schedules_text_message_save(lesson_context, dummy_persistence):
-    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=dummy_persistence)
+async def test_conversation_item_added_schedules_text_message_save(lesson_context, fake_persistence):
+    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=fake_persistence)
     message = llm.ChatMessage(
         id="msg-user-1",
         role="user",
@@ -219,8 +239,8 @@ async def test_conversation_item_added_schedules_text_message_save(lesson_contex
     agent.capture_conversation_message(ConversationItemAddedEvent(item=message))
     await agent.drain_message_saves()
 
-    assert len(dummy_persistence.saved_messages) == 1
-    saved = dummy_persistence.saved_messages[0]
+    assert len(fake_persistence.saved_messages) == 1
+    saved = fake_persistence.saved_messages[0]
     assert saved["role"] == "user"
     assert saved["content"] == "I visited Paris yesterday."
     assert saved["sequence"] == 1
@@ -229,19 +249,19 @@ async def test_conversation_item_added_schedules_text_message_save(lesson_contex
 
 
 @pytest.mark.asyncio
-async def test_conversation_item_added_ignores_non_text_messages(lesson_context, dummy_persistence):
-    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=dummy_persistence)
+async def test_conversation_item_added_ignores_non_text_messages(lesson_context, fake_persistence):
+    agent = EnglishTeacherAgent(lesson_context=lesson_context, persistence=fake_persistence)
     message = llm.ChatMessage(id="msg-empty", role="assistant", content=[])
 
     agent.capture_conversation_message(ConversationItemAddedEvent(item=message))
     await agent.drain_message_saves()
 
-    assert dummy_persistence.saved_messages == []
+    assert fake_persistence.saved_messages == []
 
 
 @pytest.mark.asyncio
 async def test_end_lesson_drains_pending_message_saves(lesson_context):
-    class SlowPersistence(DummyTeacherPersistence):
+    class SlowPersistence(FakeTeacherPersistence):
         async def save_message(self, **kwargs: object) -> None:
             await asyncio.sleep(0.01)
             await super().save_message(**kwargs)
@@ -336,7 +356,12 @@ def make_db_persistence(_engine: AsyncEngine) -> Callable[[int, int], TeacherPer
             yield session
 
     def _factory(user_id: int, lesson_id: int) -> TeacherPersistenceService:
-        return TeacherPersistenceService(user_id=user_id, lesson_id=lesson_id, session_factory=session_factory)
+        return TeacherPersistenceService(
+            user_id=user_id,
+            lesson_id=lesson_id,
+            session_factory=session_factory,
+            report_analysis_scheduler=lambda *_args: None,
+        )
 
     return _factory
 
@@ -510,11 +535,11 @@ async def test_finish_lesson_is_idempotent(
     profile = await fetch_from_db(StudentProfileModel, profile_id)
     lesson = await fetch_from_db(LessonModel, lesson_id)
     assert lesson.status == LessonStatusEnum.finished
-    assert lesson.report == "Lesson complete."
+    assert lesson.report is None
     assert profile.lessons_completed == 4
 
 
-async def test_finish_lesson_report_uses_saved_dialog(
+async def test_finish_lesson_does_not_copy_dialog_to_report(
     lesson_data: tuple[int, int, int, int],
     make_db_persistence: Callable[[int, int], TeacherPersistenceService],
     fetch_from_db: Callable[[type[Any], int], Awaitable[Any]],
@@ -539,9 +564,7 @@ async def test_finish_lesson_report_uses_saved_dialog(
 
     lesson = await fetch_from_db(LessonModel, lesson_id)
     assert lesson.status == LessonStatusEnum.finished
-    assert lesson.report == (
-        "Summary: Lesson complete.\n\nDialog:\n\nuser: I went to Paris.\nassistant: What did you see there?"
-    )
+    assert lesson.report is None
 
 
 def test_lesson_model_has_no_transcript_field() -> None:

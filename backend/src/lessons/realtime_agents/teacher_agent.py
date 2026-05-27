@@ -77,7 +77,15 @@ class EnglishTeacherAgent(Agent):
             level_instructions=level_instructions,
             warmup_duration=lesson_context.get("warmup_duration", 5),
         )
-        print(instructions)  # noqa: T201
+        logger.info(
+            "Built English teacher prompt",
+            extra={
+                "lesson_topic": lesson_context.get("topic"),
+                "lesson_level": level,
+                "lesson_id": lesson_id,
+                "user_id": user_id,
+            },
+        )
 
         super().__init__(instructions=instructions)
         self.lesson_context = lesson_context
@@ -87,6 +95,7 @@ class EnglishTeacherAgent(Agent):
         self._agent_session: AgentSession[Any] | None = None
         self._pending_message_saves: set[asyncio.Task[None]] = set()
         self._message_sequence = 0
+        self._lesson_end_requested = False
         self.grammar_corrections_count = 0
         self.exchange_count = 0
 
@@ -138,15 +147,9 @@ class EnglishTeacherAgent(Agent):
 
         await self.drain_message_saves()
         await self._persistence.finish_lesson(summary)
+        await self.close_voice_session_after_lesson()
 
-        if self._agent_session is not None:
-            try:
-                self._agent_session.shutdown()
-                logger.info("Agent session shutdown successfully")
-            except Exception:
-                logger.warning("Agent session shutdown failed or not supported", exc_info=True)
-
-        return f"Lesson summary recorded: {summary}"
+        return "Lesson has been marked finished and the voice session is closing."
 
     @function_tool()
     async def update_student_level(
@@ -209,6 +212,25 @@ class EnglishTeacherAgent(Agent):
             return
 
         await asyncio.gather(*list(self._pending_message_saves), return_exceptions=True)
+
+    async def close_voice_session_after_lesson(self) -> None:
+        """Say a final message and stop the LiveKit agent session."""
+        if self._lesson_end_requested:
+            return
+
+        self._lesson_end_requested = True
+        if self._agent_session is None:
+            return
+
+        try:
+            await self._agent_session.say(
+                "Great work today. The lesson is complete, and your feedback is being prepared. See you next time.",
+                allow_interruptions=False,
+            )
+        except Exception:
+            logger.warning("Failed to say final lesson message before closing session", exc_info=True)
+        finally:
+            self._agent_session.shutdown()
 
     def capture_conversation_message(self, event: ConversationItemAddedEvent) -> None:
         """Schedule persistence for one committed text chat-history item."""
@@ -275,13 +297,8 @@ async def _start_session(agent: EnglishTeacherAgent, room: rtc.Room, vad: silero
     logger.info("Initial greeting generated")
 
 
-async def entrypoint(ctx: agents.JobContext) -> None:
-    """Entry point for the English teacher agent session."""
-    await ctx.connect()
-
-    metadata = ctx.job.metadata
-    print(metadata)  # noqa: T201
-
+def _resolve_job_metadata(metadata: str | None) -> tuple[int, int]:
+    """Resolve lesson identifiers from LiveKit dispatch metadata or local env vars."""
     try:
         parsed_metadata = json.loads(metadata or "{}")
     except json.JSONDecodeError as exc:
@@ -295,10 +312,21 @@ async def entrypoint(ctx: agents.JobContext) -> None:
     if lesson_id is None:
         raise ValueError("lesson_id is required in job metadata")
 
-    user_id = int(user_id)
-    lesson_id = int(lesson_id)
+    return int(user_id), int(lesson_id)
 
-    logger.info(f"Loading real context for user_id={user_id}, lesson_id={lesson_id}")
+
+async def entrypoint(ctx: agents.JobContext) -> None:
+    """Entry point for the English teacher agent session."""
+    await ctx.connect()
+
+    user_id, lesson_id = _resolve_job_metadata(ctx.job.metadata)
+    ctx.log_context_fields = {
+        "room_name": ctx.room.name,
+        "user_id": str(user_id),
+        "lesson_id": str(lesson_id),
+    }
+
+    logger.info("Loading lesson context for dispatched teacher job")
     async with get_standalone_db_session() as session:
         user_uow = SqlAlchemyUserUnitOfWork(session=session)
         lesson_uow = SqlAlchemyLessonUnitOfWork(session=session)
@@ -321,8 +349,13 @@ async def entrypoint(ctx: agents.JobContext) -> None:
         persistence=persistence,
     )
 
-    logger.info(f"Starting English teacher session with context: {lesson_context}")
-    logger.info(f"Room: {ctx.room.name}")
+    logger.info(
+        "Starting English teacher session",
+        extra={
+            "lesson_topic": lesson_context.get("topic"),
+            "lesson_status": lesson_context.get("lesson_status"),
+        },
+    )
 
     vad: silero.VAD = ctx.proc.userdata["vad"]
     await _start_session(agent, ctx.room, vad)

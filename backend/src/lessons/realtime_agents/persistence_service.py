@@ -5,7 +5,7 @@ completion, level updates) behind a single async API so that the agent
 class stays focused on conversation logic.
 """
 
-import asyncio
+import importlib
 import logging
 import sys
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -18,9 +18,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.database.session import get_standalone_db_session
-from src.lessons.enums import LessonStatusEnum, UserVocabularyStatusEnum
+from src.lessons.completion import LessonCompletionService
+from src.lessons.enums import UserVocabularyStatusEnum
 from src.lessons.models import LessonMessagesModel, LessonModel
-from src.lessons.services import LessonGenerationService, run_lesson_generation_job
 from src.lessons.uow import SqlAlchemyLessonUnitOfWork
 from src.users.enums import LevelConfidenceEnum, LevelEnum
 from src.users.uow import SqlAlchemyUserUnitOfWork
@@ -36,11 +36,12 @@ class TeacherPersistenceService:
         user_id: int,
         lesson_id: int,
         session_factory: Callable[[], AbstractAsyncContextManager[AsyncSession]] | None = None,
+        report_analysis_scheduler: Callable[[int, int, str], None] | None = None,
     ) -> None:
         self._user_id = user_id
         self._lesson_id = lesson_id
         self._session_factory = session_factory or get_standalone_db_session
-        self._auto_generation_tasks: set[asyncio.Task[None]] = set()
+        self._report_analysis_scheduler = report_analysis_scheduler or self._schedule_report_analysis
 
     @asynccontextmanager
     async def _uows(self) -> AsyncIterator[tuple[SqlAlchemyUserUnitOfWork, SqlAlchemyLessonUnitOfWork]]:
@@ -143,63 +144,24 @@ class TeacherPersistenceService:
             await self._get_owned_lesson(lesson_uow)
             return await lesson_uow.lesson_messages.get_by_lesson_id(self._lesson_id)
 
-    def _build_lesson_report(self, summary: str, messages: Sequence[LessonMessagesModel]) -> str:
-        """Build the stored lesson report from the agent summary and saved dialog."""
-        if not messages:
-            return summary
-
-        dialog_lines = [f"{message.role}: {message.content}" for message in messages]
-        return "\n\n".join(
-            [
-                f"Summary: {summary}",
-                "Dialog:",
-                "\n".join(dialog_lines),
-            ]
-        )
-
     async def finish_lesson(self, summary: str) -> bool:
         """Mark the lesson as finished and increment completed-lesson counter.
 
         Returns True if the DB transaction succeeded, False otherwise.
         """
-        async with self._uows() as (user_uow, lesson_uow):
-            lesson = await self._get_owned_lesson(lesson_uow)
-            if lesson.status == LessonStatusEnum.finished:
-                logger.info(f"Lesson {self._lesson_id} already finished for user {self._user_id}")
-                return True
+        completion_service = LessonCompletionService(
+            user_id=self._user_id,
+            lesson_id=self._lesson_id,
+            session_factory=self._session_factory,
+            report_analysis_scheduler=self._report_analysis_scheduler,
+        )
+        await completion_service.finish_lesson(summary)
+        return True
 
-            messages = await lesson_uow.lesson_messages.get_by_lesson_id(self._lesson_id)
-            report = self._build_lesson_report(summary, messages)
-            await lesson_uow.lessons.update(
-                self._lesson_id,
-                status=LessonStatusEnum.finished,
-                finished_at=datetime.now(),
-                report=report,
-            )
-            profile = await user_uow.profiles.get_by_user_id(self._user_id)
-            if profile is not None:
-                await user_uow.profiles.update(
-                    profile.id,
-                    lessons_completed=profile.lessons_completed + 1,
-                )
-            await lesson_uow.commit()
-            logger.info(f"Lesson {self._lesson_id} finished for user {self._user_id}")
-            task = asyncio.create_task(self._trigger_auto_buffer_generation())
-            self._auto_generation_tasks.add(task)
-            task.add_done_callback(self._auto_generation_tasks.discard)
-            return True
-
-    async def _trigger_auto_buffer_generation(self) -> None:
-        """Schedule auto-refill generation without blocking lesson completion."""
-        try:
-            async with self._session_factory() as session:
-                generation_service = LessonGenerationService(uow=SqlAlchemyLessonUnitOfWork(session=session))
-                job = await generation_service.start_auto_buffer_generation_if_needed(user_id=self._user_id)
-
-            if job is not None and job.status.value == "pending":
-                await run_lesson_generation_job(job_id=job.id, user_id=self._user_id)
-        except Exception:
-            logger.exception("Auto lesson generation trigger failed for user %s", self._user_id)
+    def _schedule_report_analysis(self, user_id: int, lesson_id: int, summary: str) -> None:
+        """Schedule asynchronous lesson report analysis."""
+        analyze_lesson_report_task = importlib.import_module("src.lessons.tasks").analyze_lesson_report_task
+        analyze_lesson_report_task.delay(user_id=user_id, lesson_id=lesson_id, summary=summary)
 
     async def update_level(self, detected_level: str) -> str:
         """Update the student's CEFR level and set confidence to self_assessed.
