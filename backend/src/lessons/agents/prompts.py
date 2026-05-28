@@ -133,7 +133,15 @@ TASK RULES:
 - Last task MUST be free_talk (300 seconds)
 - Total task duration MUST equal duration exactly
 - Include 6-10 vocabulary words
-- Grammar drill task must target grammar_focus
+- Grammar drill task must target grammar_focus and its description MUST include:
+  teaching_point: exact sub-rule to teach;
+  form: target pattern;
+  example: one model sentence connected to the topic;
+  common_error: likely mistake for this student;
+  controlled_prompts: 2-3 short oral prompts with sentence frames;
+  personalized_prompt: 1 realistic speaking prompt.
+- Grammar drill should teach the rule first, then move from controlled practice
+  to personalized speaking practice.
 - The "task_type" field MUST be exactly one of:
   - "speaking_warmup"
   - "grammar_drill"

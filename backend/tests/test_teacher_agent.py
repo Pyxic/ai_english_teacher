@@ -110,6 +110,8 @@ def test_agent_initialization(lesson_context, fake_persistence):
     assert agent.lesson_context == lesson_context
     assert "Maria" in agent.instructions
     assert "past simple" in agent.instructions
+    assert "teach before drilling" in agent.instructions
+    assert "Start with a micro-lesson" in agent.instructions
 
 
 def test_resolve_job_metadata_requires_user_and_lesson_ids() -> None:

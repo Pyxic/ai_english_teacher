@@ -1,8 +1,16 @@
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import settings
 from src.infrastructure.database.session import get_db_session
-from src.lessons.services import LessonGenerationService, LessonService, VocabularyBankService
+from src.lessons.services import (
+    LessonCompletionWorkflow,
+    LessonDetailService,
+    LessonGenerationService,
+    LessonService,
+    LessonVoiceSessionService,
+    VocabularyBankService,
+)
 from src.lessons.uow import LessonUnitOfWork, SqlAlchemyLessonUnitOfWork
 
 
@@ -27,8 +35,34 @@ def get_lesson_generation_service(
     return LessonGenerationService(uow=uow)
 
 
+def get_lesson_detail_service(
+    uow: LessonUnitOfWork = Depends(get_lesson_uow),
+) -> LessonDetailService:
+    """FastAPI dependency provider for lesson detail service."""
+    return LessonDetailService(uow=uow)
+
+
 def get_vocabulary_bank_service(
     uow: LessonUnitOfWork = Depends(get_lesson_uow),
 ) -> VocabularyBankService:
     """FastAPI dependency provider for vocabulary bank service."""
     return VocabularyBankService(uow=uow)
+
+
+def get_lesson_completion_workflow(
+    session: AsyncSession = Depends(get_db_session),
+) -> LessonCompletionWorkflow:
+    """FastAPI dependency provider for lesson completion workflow."""
+    return LessonCompletionWorkflow(session=session)
+
+
+def get_lesson_voice_session_service(
+    uow: LessonUnitOfWork = Depends(get_lesson_uow),
+) -> LessonVoiceSessionService:
+    """FastAPI dependency provider for lesson voice-session service."""
+    return LessonVoiceSessionService(
+        uow=uow,
+        livekit_url=settings.livekit_url,
+        livekit_api_key=settings.livekit_api_key,
+        livekit_api_secret=settings.livekit_api_secret,
+    )

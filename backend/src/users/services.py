@@ -1,7 +1,7 @@
 from src.common.errors import NotFoundException
 from src.users.exceptions import OnboardingAlreadyCompletedException
 from src.users.models import StudentProfileModel, UserModel
-from src.users.schemas import ProfileCreateDTO
+from src.users.schemas import ProfileCreateDTO, ProfileUpdateDTO
 from src.users.uow import UserUnitOfWork
 
 
@@ -57,4 +57,24 @@ class UserService:
                 raise OnboardingAlreadyCompletedException
             profile = await uow.profiles.complete_onboarding(user_id=user.id, data=data)
             await uow.commit()
+        return profile
+
+    async def get_profile(self, user: UserModel) -> StudentProfileModel:
+        """Get profile for current user."""
+        async with self._uow as uow:
+            profile = await uow.profiles.get_by_user_id(user_id=user.id)
+        if profile is None:
+            raise NotFoundException(message="Profile not found.")
+        return profile
+
+    async def update_profile(self, user: UserModel, data: ProfileUpdateDTO) -> StudentProfileModel:
+        """Update profile for current user."""
+        values = data.model_dump(exclude_unset=True)
+        async with self._uow as uow:
+            profile = await uow.profiles.get_by_user_id(user_id=user.id)
+            if profile is not None and values:
+                profile = await uow.profiles.update_by_user_id(user_id=user.id, values=values)
+                await uow.commit()
+        if profile is None:
+            raise NotFoundException(message="Profile not found.")
         return profile

@@ -99,11 +99,11 @@ def _decode_livekit_token(token: str) -> dict[str, Any]:
 
 def _disable_completion_side_effects(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "src.lessons.completion.LessonCompletionService._schedule_report_analysis",
+        "src.lessons.services.LessonCompletionService._schedule_report_analysis",
         lambda *_args: None,
     )
     monkeypatch.setattr(
-        "src.lessons.completion.LessonCompletionService._schedule_auto_buffer_generation",
+        "src.lessons.services.LessonCompletionService._schedule_auto_buffer_generation",
         lambda *_args: None,
     )
 
@@ -115,7 +115,7 @@ async def test_lesson_voice_session_issues_credentials_for_owned_lesson(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Test owned lessons receive LiveKit voice-session credentials."""
-    monkeypatch.setattr("src.lessons.views.settings.livekit_api_secret", "s" * 32)
+    monkeypatch.setattr("src.lessons.dependencies.settings.livekit_api_secret", "s" * 32)
     user = await _create_user(dbsession)
     lesson = await _create_lesson(dbsession, user_id=user.id)
     await dbsession.commit()
@@ -146,7 +146,7 @@ async def test_lesson_voice_session_rejects_other_users_lesson(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Test lesson ownership is enforced before token generation."""
-    monkeypatch.setattr("src.lessons.views.settings.livekit_api_secret", "s" * 32)
+    monkeypatch.setattr("src.lessons.dependencies.settings.livekit_api_secret", "s" * 32)
     owner = await _create_user(dbsession)
     other_user = await _create_user(dbsession)
     lesson = await _create_lesson(dbsession, user_id=owner.id)
@@ -182,7 +182,7 @@ async def test_lesson_voice_session_token_claims_include_teacher_dispatch_metada
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Test LiveKit JWT claims include explicit teacher dispatch metadata."""
-    monkeypatch.setattr("src.lessons.views.settings.livekit_api_secret", "s" * 32)
+    monkeypatch.setattr("src.lessons.dependencies.settings.livekit_api_secret", "s" * 32)
     user = await _create_user(dbsession)
     lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.in_progress)
     await dbsession.commit()
@@ -210,7 +210,7 @@ async def test_lesson_voice_session_ignores_browser_supplied_prompt_context(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Test client-supplied prompt/context fields do not affect token claims."""
-    monkeypatch.setattr("src.lessons.views.settings.livekit_api_secret", "s" * 32)
+    monkeypatch.setattr("src.lessons.dependencies.settings.livekit_api_secret", "s" * 32)
     user = await _create_user(dbsession)
     lesson = await _create_lesson(dbsession, user_id=user.id)
     await dbsession.commit()
@@ -241,7 +241,7 @@ async def test_lesson_voice_session_rejects_finished_lesson(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Test completed lessons cannot create fresh voice credentials."""
-    monkeypatch.setattr("src.lessons.views.settings.livekit_api_secret", "s" * 32)
+    monkeypatch.setattr("src.lessons.dependencies.settings.livekit_api_secret", "s" * 32)
     user = await _create_user(dbsession)
     lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.finished)
     await dbsession.commit()

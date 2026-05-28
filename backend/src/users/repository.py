@@ -72,6 +72,10 @@ class ProfileRepository(Protocol):
         """Update or create user profile."""
         ...
 
+    async def update_by_user_id(self, user_id: int, values: dict[str, Any]) -> StudentProfileModel | None:
+        """Update user profile by user ID."""
+        ...
+
     async def update(
         self,
         id_value: Any,
@@ -144,3 +148,7 @@ class SqlAlchemyProfileRepository(BaseRepository[StudentProfileModel]):
             user_id=user_id,
         )
         return instance
+
+    async def update_by_user_id(self, user_id: int, values: dict[str, Any]) -> StudentProfileModel | None:
+        """Update user profile by user ID."""
+        return await self.update_one(filters={"user_id": user_id}, values=values, with_refresh=True)

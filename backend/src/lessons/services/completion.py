@@ -1,5 +1,3 @@
-"""Shared lesson completion workflow for agent and API entrypoints."""
-
 import asyncio
 import importlib
 import logging
@@ -13,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.infrastructure.database.session import get_standalone_db_session
 from src.lessons.enums import LessonStatusEnum
 from src.lessons.models import LessonModel
-from src.lessons.services import LessonGenerationService, run_lesson_generation_job
+from src.lessons.services.generation import LessonGenerationService, run_lesson_generation_job
 from src.lessons.uow import SqlAlchemyLessonUnitOfWork
 from src.users.uow import SqlAlchemyUserUnitOfWork
 

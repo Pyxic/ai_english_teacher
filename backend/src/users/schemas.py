@@ -97,6 +97,21 @@ class ProfileCreateDTO(ApiSchema):
     notes: str | None = Field(default=None, max_length=300)
 
 
+class ProfileUpdateDTO(ApiSchema):
+    """Profile update DTO for API requests."""
+
+    goal: GoalEnum | None = None
+    level: LevelEnum | None = None
+    level_confidence: LevelConfidenceEnum | None = None
+    interests: list[INTERESTS] | None = Field(default=None, min_length=1, max_length=5)
+    weak_areas: list[WEAK_AREAS] | None = Field(default=None, min_length=1, max_length=4)
+    known_grammar: list[KNOWN_GRAMMAR] | None = None
+    lesson_duration: LessonDurationEnum | None = None
+    study_frequency: StudyFrequencyEnum | None = None
+    native_language: str | None = Field(default=None, max_length=10)
+    notes: str | None = Field(default=None, max_length=300)
+
+
 class ProfileReadDTO(ProfileCreateDTO):
     """Profile read DTO for API responses."""
 

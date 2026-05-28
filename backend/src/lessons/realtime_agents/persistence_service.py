@@ -18,9 +18,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.database.session import get_standalone_db_session
-from src.lessons.completion import LessonCompletionService
 from src.lessons.enums import UserVocabularyStatusEnum
 from src.lessons.models import LessonMessagesModel, LessonModel
+from src.lessons.services import LessonCompletionService
 from src.lessons.uow import SqlAlchemyLessonUnitOfWork
 from src.users.enums import LevelConfidenceEnum, LevelEnum
 from src.users.uow import SqlAlchemyUserUnitOfWork

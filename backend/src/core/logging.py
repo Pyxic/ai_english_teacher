@@ -54,7 +54,7 @@ def record_formatter(record: dict[str, Any]) -> str:
     :return: format string.
     """
     log_format = (
-        "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> "
+        "<green>{time:YYYY-MM-DD HH:mm:ss.SSS!UTC}</green> "
         "| <level>{level: <8}</level> "
         "| <magenta>trace_id={extra[trace_id]}</magenta> "
         "| <blue>span_id={extra[span_id]}</blue> "
