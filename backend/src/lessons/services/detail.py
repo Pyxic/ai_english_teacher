@@ -13,10 +13,10 @@ class LessonDetailService:
 
     async def get_lesson_detail(self, *, user_id: int, lesson_id: int) -> LessonDetailDTO | None:
         """Return one owned lesson with tasks, vocabulary, saved messages, and report state."""
+        # TODO refactor it to joined and prefetched queries
         async with self._uow as uow:
             lesson = await uow.lessons.get_by_id(lesson_id, filters={"user_id": user_id})
             if lesson is None:
-                await uow.commit()
                 return None
 
             tasks = await uow.lesson_tasks.get_by_lesson_id(lesson_id=lesson.id)
@@ -27,7 +27,6 @@ class LessonDetailService:
                 vocabulary_ids=vocabulary_ids,
             )
             messages = await uow.lesson_messages.get_by_lesson_id(lesson_id=lesson.id)
-            await uow.commit()
 
         user_status_by_vocabulary_id = {item.vocabulary_id: item.status for item in user_vocabulary_items}
         return LessonDetailDTO(

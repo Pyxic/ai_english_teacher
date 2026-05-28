@@ -94,14 +94,12 @@ class LessonVoiceSessionService:
         async with self._uow as uow:
             lesson = await uow.lessons.get_by_id(lesson_id, filters={"user_id": user.id})
             if lesson is None:
-                await uow.commit()
                 raise LessonVoiceSessionNotFoundError
             if lesson.status in (
                 LessonStatusEnum.finished,
                 LessonStatusEnum.analyzed,
                 LessonStatusEnum.archived,
             ):
-                await uow.commit()
                 raise LessonVoiceSessionUnavailableError
 
             if lesson.status == LessonStatusEnum.new:

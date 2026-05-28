@@ -29,7 +29,6 @@ class VocabularyBankService:
                 limit=limit,
                 offset=offset,
             )
-            await uow.commit()
         return VocabularyBankListDTO(
             items=[self._vocabulary_item_to_dto(item) for item in items],
             total=total,
@@ -41,7 +40,6 @@ class VocabularyBankService:
         """Return status counts for one user's vocabulary."""
         async with self._uow as uow:
             counts = await uow.user_vocabulary.count_by_status_for_user(user_id=user_id)
-            await uow.commit()
         by_status = {status.value: counts.get(status.value, 0) for status in UserVocabularyStatusEnum}
         return VocabularyBankStatsDTO(total=sum(by_status.values()), by_status=by_status)
 

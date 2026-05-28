@@ -1,5 +1,4 @@
 import asyncio
-import importlib
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
@@ -12,6 +11,7 @@ from src.infrastructure.database.session import get_standalone_db_session
 from src.lessons.enums import LessonStatusEnum
 from src.lessons.models import LessonModel
 from src.lessons.services.generation import LessonGenerationService, run_lesson_generation_job
+from src.lessons.tasks import analyze_lesson_report_task
 from src.lessons.uow import SqlAlchemyLessonUnitOfWork
 from src.users.uow import SqlAlchemyUserUnitOfWork
 
@@ -120,7 +120,6 @@ class LessonCompletionService:
             logger.exception("Lesson report analysis scheduling failed for lesson %s", self._lesson_id)
 
     def _schedule_report_analysis(self, user_id: int, lesson_id: int, summary: str) -> None:
-        analyze_lesson_report_task = importlib.import_module("src.lessons.tasks").analyze_lesson_report_task
         analyze_lesson_report_task.delay(user_id=user_id, lesson_id=lesson_id, summary=summary)
 
     def _schedule_auto_buffer_generation(self) -> None:
