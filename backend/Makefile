@@ -95,3 +95,11 @@ services-up: ## Start local dependencies (db, redis, rabbitmq)
 .PHONY: services-down
 services-down: ## Stop local dependencies
 	docker compose down
+
+.PHONY: run-voice-agent
+run-voice-agent: ## Stop local dependencies
+	$(UV) run python -m src.lessons.realtime_agents.teacher_agent start
+
+.PHONY: livekit-server
+livekit-server: ## Stop local dependencies
+	livekit-server --dev

@@ -4,7 +4,6 @@ import logging
 import os
 import sys
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from livekit import agents, rtc
@@ -18,8 +17,6 @@ from livekit.agents import (
     llm,
 )
 from livekit.plugins import silero
-
-sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 
 from config import settings
 from src.infrastructure.database.session import get_standalone_db_session

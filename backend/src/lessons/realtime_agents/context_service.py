@@ -62,7 +62,7 @@ class AgentContextService:
 
         # 3. Build context dict
         context: dict[str, Any] = {
-            "name": user.first_name or "Student",
+            "name": user.first_name,
             "native_language": profile.native_language if profile else "unknown",
             "level": (profile.level.value if profile else "b1"),
             "level_confidence": (profile.level_confidence.value if profile else "approx"),
