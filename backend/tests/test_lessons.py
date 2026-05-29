@@ -5,14 +5,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.lessons.agents.lesson_generator import LessonGenerationPipeline, validate_lessons
 from src.lessons.agents.schemas import (
-    CurriculumPlanSchema,
-    GapAnalysis,
-    GeneratedLessonSchema,
+    CurriculumPlanDTO,
+    GapAnalysisDTO,
+    GeneratedLessonDTO,
     LessonPipelineState,
-    LessonSummarySchema,
-    StudentProfileSchema,
-    TaskEntrySchema,
-    VocabEntrySchema,
+    LessonSummaryDTO,
+    StudentProfileDTO,
+    TaskEntryDTO,
+    VocabEntryDTO,
 )
 from src.lessons.enums import (
     LessonGenerationJobStatusEnum,
@@ -41,13 +41,13 @@ from src.users.enums import GoalEnum, LessonDurationEnum, LevelConfidenceEnum, L
 from src.users.models import StudentProfileModel, UserModel
 
 
-def _make_generated_lesson() -> GeneratedLessonSchema:
+def _make_generated_lesson() -> GeneratedLessonDTO:
     vocabulary = [
-        VocabEntrySchema(word=f"word-{index}", translation=f"translation-{index}", example=f"Example {index}.")
+        VocabEntryDTO(word=f"word-{index}", translation=f"translation-{index}", example=f"Example {index}.")
         for index in range(6)
     ]
     tasks = [
-        TaskEntrySchema(
+        TaskEntryDTO(
             order=0,
             task_type=TaskTypeEnum.speaking_warmup,
             title="Warm up",
@@ -55,7 +55,7 @@ def _make_generated_lesson() -> GeneratedLessonSchema:
             duration=300,
             agent_openers=["Hello"],
         ),
-        TaskEntrySchema(
+        TaskEntryDTO(
             order=1,
             task_type=TaskTypeEnum.grammar_drill,
             title="Grammar drill",
@@ -63,7 +63,7 @@ def _make_generated_lesson() -> GeneratedLessonSchema:
             duration=600,
             agent_openers=["Let's practice"],
         ),
-        TaskEntrySchema(
+        TaskEntryDTO(
             order=2,
             task_type=TaskTypeEnum.vocabulary,
             title="Vocabulary",
@@ -71,7 +71,7 @@ def _make_generated_lesson() -> GeneratedLessonSchema:
             duration=600,
             agent_openers=["Use these words"],
         ),
-        TaskEntrySchema(
+        TaskEntryDTO(
             order=3,
             task_type=TaskTypeEnum.free_talk,
             title="Free talk",
@@ -80,7 +80,7 @@ def _make_generated_lesson() -> GeneratedLessonSchema:
             agent_openers=["Tell me more"],
         ),
     ]
-    return GeneratedLessonSchema(
+    return GeneratedLessonDTO(
         topic="Travel planning",
         duration=1800,
         objectives=["Plan a trip", "Use future forms"],
@@ -92,8 +92,8 @@ def _make_generated_lesson() -> GeneratedLessonSchema:
     )
 
 
-def _make_profile() -> StudentProfileSchema:
-    return StudentProfileSchema(
+def _make_profile() -> StudentProfileDTO:
+    return StudentProfileDTO(
         level=LevelEnum.a2,
         goal="travel",
         study_frequency="3x_week",
@@ -186,9 +186,9 @@ async def test_lesson_generation_pipeline_generates_lessons_sequentially() -> No
         async def _generate_lesson(
             self,
             state: LessonPipelineState,
-            summary: LessonSummarySchema,
-            previous_lessons: list[GeneratedLessonSchema],
-        ) -> GeneratedLessonSchema:
+            summary: LessonSummaryDTO,
+            previous_lessons: list[GeneratedLessonDTO],
+        ) -> GeneratedLessonDTO:
             self.previous_lesson_counts.append(len(previous_lessons))
             lesson = _make_generated_lesson()
             lesson.topic = summary.topic
@@ -198,25 +198,25 @@ async def test_lesson_generation_pipeline_generates_lessons_sequentially() -> No
     state: LessonPipelineState = {
         "user_id": 1,
         "profile": _make_profile(),
-        "gap_analysis": GapAnalysis(
+        "gap_analysis": GapAnalysisDTO(
             priority_grammar=[],
             priority_vocabulary=[],
             fluency_issues=[],
             known_well=[],
             suggested_tone="encouraging",
         ),
-        "curriculum": CurriculumPlanSchema(
+        "curriculum": CurriculumPlanDTO(
             progression_note="Progress steadily.",
             reinforcement_strategy="Reuse prior vocabulary.",
             lessons=[
-                LessonSummarySchema(
+                LessonSummaryDTO(
                     order_index=0,
                     topic="Travel planning",
                     grammar_focus="Future with going to",
                     vocabulary_theme="travel",
                     task_types=["speaking_warmup", "grammar_drill", "vocabulary", "free_talk"],
                 ),
-                LessonSummarySchema(
+                LessonSummaryDTO(
                     order_index=1,
                     topic="Hotel check-in",
                     grammar_focus="Polite requests",
@@ -243,7 +243,7 @@ def test_lesson_generation_pipeline_rejects_invalid_batch_size() -> None:
 def test_task_entry_schema_rejects_invalid_task_type() -> None:
     """Test task schema rejects non-contract task types."""
     with pytest.raises(ValidationError):
-        TaskEntrySchema.model_validate(
+        TaskEntryDTO.model_validate(
             {
                 "order": 0,
                 "task_type": "matching",

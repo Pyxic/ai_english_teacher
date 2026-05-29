@@ -1,15 +1,19 @@
 import json
 import uuid
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import jwt
 import pytest
 from httpx import AsyncClient
+from langchain_core.messages import AIMessage
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.lessons import tasks as lesson_tasks
 from src.lessons.enums import LessonStatusEnum, TaskTypeEnum, UserVocabularyStatusEnum
 from src.lessons.models import (
     GrammarConceptModel,
@@ -17,6 +21,7 @@ from src.lessons.models import (
     LessonModel,
     LessonTaskModels,
     LessonVocabularyModel,
+    MistakeModel,
     UserVocabularyModel,
     VocabularyModel,
 )
@@ -641,6 +646,198 @@ async def test_lesson_report_returns_analyzed_report(
     assert payload["status"] == "analyzed"
     assert payload["report"] == "Detailed report"
     assert payload["finished_at"] is not None
+
+
+async def test_lesson_report_analysis_without_real_report_keeps_lesson_finished(
+    dbsession: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test analysis task does not mark a lesson analyzed when no report is produced."""
+    user = await _create_user(dbsession)
+    lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.finished)
+    lesson.finished_at = datetime(2026, 5, 26, 10, 30, 0)
+    await dbsession.commit()
+
+    @asynccontextmanager
+    async def session_factory() -> Any:
+        yield dbsession
+
+    async def build_report(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    monkeypatch.setattr(lesson_tasks, "get_standalone_db_session", session_factory)
+    monkeypatch.setattr(lesson_tasks, "_build_report", build_report)
+
+    await lesson_tasks.analyze_lesson_report(user_id=user.id, lesson_id=lesson.id, summary="summary")
+    await dbsession.refresh(lesson)
+
+    assert lesson.status == LessonStatusEnum.finished
+    assert lesson.report is None
+
+
+async def test_lesson_report_analysis_marks_analyzed_only_with_generated_report(
+    dbsession: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test analysis task persists generated reports and marks the lesson analyzed."""
+    user = await _create_user(dbsession)
+    lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.finished)
+    lesson.finished_at = datetime(2026, 5, 26, 10, 30, 0)
+    await dbsession.commit()
+
+    @asynccontextmanager
+    async def session_factory() -> Any:
+        yield dbsession
+
+    async def build_report(*_args: Any, **_kwargs: Any) -> str:
+        return "Generated report"
+
+    monkeypatch.setattr(lesson_tasks, "get_standalone_db_session", session_factory)
+    monkeypatch.setattr(lesson_tasks, "_build_report", build_report)
+
+    await lesson_tasks.analyze_lesson_report(user_id=user.id, lesson_id=lesson.id, summary="summary")
+    await dbsession.refresh(lesson)
+
+    assert lesson.status == LessonStatusEnum.analyzed
+    assert lesson.report == "Generated report"
+
+
+async def test_lesson_report_analysis_ignores_empty_llm_content(
+    dbsession: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test empty LLM content does not retry or mark the lesson analyzed."""
+    user = await _create_user(dbsession)
+    lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.finished)
+    lesson.finished_at = datetime(2026, 5, 26, 10, 30, 0)
+    await dbsession.commit()
+
+    @asynccontextmanager
+    async def session_factory() -> Any:
+        yield dbsession
+
+    async def fake_ainvoke(*_args: Any, **_kwargs: Any) -> SimpleNamespace:
+        return SimpleNamespace(content="")
+
+    monkeypatch.setattr(lesson_tasks, "get_standalone_db_session", session_factory)
+    monkeypatch.setattr(lesson_tasks.settings, "gemini_api_key", "test-key")
+    monkeypatch.setattr(lesson_tasks, "_get_llm_strict", lambda: SimpleNamespace(ainvoke=fake_ainvoke))
+
+    await lesson_tasks.analyze_lesson_report(user_id=user.id, lesson_id=lesson.id, summary="summary")
+    await dbsession.refresh(lesson)
+
+    assert lesson.status == LessonStatusEnum.finished
+    assert lesson.report is None
+
+
+async def test_lesson_report_analysis_extracts_text_blocks_from_llm_response(
+    dbsession: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test Gemini content blocks are accepted as a valid generated report."""
+    user = await _create_user(dbsession)
+    lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.finished)
+    lesson.finished_at = datetime(2026, 5, 26, 10, 30, 0)
+    await dbsession.commit()
+
+    @asynccontextmanager
+    async def session_factory() -> Any:
+        yield dbsession
+
+    async def fake_ainvoke(*_args: Any, **_kwargs: Any) -> AIMessage:
+        return AIMessage(
+            content=[
+                {
+                    "type": "text",
+                    "text": "Generated report from blocks",
+                },
+            ],
+        )
+
+    monkeypatch.setattr(lesson_tasks, "get_standalone_db_session", session_factory)
+    monkeypatch.setattr(lesson_tasks.settings, "gemini_api_key", "test-key")
+    monkeypatch.setattr(lesson_tasks, "_get_llm_strict", lambda: SimpleNamespace(ainvoke=fake_ainvoke))
+
+    await lesson_tasks.analyze_lesson_report(user_id=user.id, lesson_id=lesson.id, summary="summary")
+    await dbsession.refresh(lesson)
+
+    assert lesson.status == LessonStatusEnum.analyzed
+    assert lesson.report == "Generated report from blocks"
+
+
+def test_lesson_report_prompt_includes_structured_lesson_context() -> None:
+    """Test the prompt includes transcript, mistakes, topic, tasks, and duration."""
+    lesson = cast(
+        LessonModel,
+        SimpleNamespace(
+            topic="Travel stories",
+            grammar_focus="present perfect",
+            duration=1800,
+            started_at=datetime(2026, 5, 26, 10, 0, 0),
+            finished_at=datetime(2026, 5, 26, 10, 30, 0),
+            status=LessonStatusEnum.finished,
+        ),
+    )
+    tasks = cast(
+        list[LessonTaskModels],
+        [
+            SimpleNamespace(
+                order=0,
+                title="Warm up",
+                description="Talk about your day",
+                task_type=TaskTypeEnum.speaking_warmup,
+                duration=300,
+                completed=True,
+            ),
+            SimpleNamespace(
+                order=1,
+                title="Grammar drill",
+                description=None,
+                task_type=TaskTypeEnum.grammar_drill,
+                duration=600,
+                completed=False,
+            ),
+        ],
+    )
+    mistakes = cast(
+        list[MistakeModel],
+        [
+            SimpleNamespace(
+                task_id=2,
+                lesson_task=SimpleNamespace(order=1, title="Grammar drill"),
+                original_text="I go yesterday",
+                corrected_text="I went yesterday",
+                explanation="Past tense needed",
+                mistake_type="verb tense",
+            ),
+        ],
+    )
+    messages = cast(
+        list[LessonMessagesModel],
+        [
+            SimpleNamespace(role="user", content="I went to the market."),
+            SimpleNamespace(role="assistant", content="Good. Tell me more."),
+        ],
+    )
+
+    prompt = lesson_tasks._build_analysis_prompt(  # noqa: SLF001
+        summary="Student spoke confidently.",
+        lesson=lesson,
+        messages=messages,
+        tasks=tasks,
+        mistakes=mistakes,
+    )
+
+    assert "Lesson topic: Travel stories" in prompt
+    assert "Grammar focus: present perfect" in prompt
+    assert "Planned duration: 1800 seconds" in prompt
+    assert "Transcript:" in prompt
+    assert "user: I went to the market." in prompt
+    assert "Mistakes:" in prompt
+    assert "I go yesterday -> I went yesterday" in prompt
+    assert "Tasks:" in prompt
+    assert "completed" in prompt
+    assert "not completed" in prompt
 
 
 async def test_lesson_report_rejects_other_users_lesson(

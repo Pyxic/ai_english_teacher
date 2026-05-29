@@ -13,7 +13,6 @@ class LessonDetailService:
 
     async def get_lesson_detail(self, *, user_id: int, lesson_id: int) -> LessonDetailDTO | None:
         """Return one owned lesson with tasks, vocabulary, saved messages, and report state."""
-        # TODO refactor it to joined and prefetched queries
         async with self._uow as uow:
             lesson = await uow.lessons.get_by_id(lesson_id, filters={"user_id": user_id})
             if lesson is None:

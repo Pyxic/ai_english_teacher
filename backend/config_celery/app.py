@@ -15,7 +15,7 @@ celery_app.conf.update(
     beat_schedule={
         "analyze-stale-lessons-daily": {
             "task": "src.lessons.analyze_stale_lessons",
-            "schedule": crontab(hour=11, minute=0),  # Run daily at midnight
+            "schedule": crontab(hour=0, minute=0),  # Run daily at midnight
         },
     },
 )

@@ -1,8 +1,10 @@
+import re
 from datetime import datetime
 from typing import Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, field_validator
 
+from src.auth.password_helper import PASSWORD_VALIDATIONS
 from src.common.schemas import ApiSchema, EmailSchema
 from src.users.enums import GoalEnum, LessonDurationEnum, LevelConfidenceEnum, LevelEnum, StudyFrequencyEnum
 
@@ -52,6 +54,15 @@ class UserCreateDTO(EmailSchema):
     first_name: str
     last_name: str
     password: str
+
+    @classmethod
+    @field_validator("password", mode="after")
+    def validate_password(cls, value: str) -> str:
+        """Validate password by regexes."""
+        for validation in PASSWORD_VALIDATIONS:
+            if not re.match(validation["regex"], value):
+                raise ValueError(validation["message"])
+        return value
 
 
 WEAK_AREAS = Literal[

@@ -2,7 +2,7 @@ from datetime import datetime
 
 from slugify import slugify
 
-from src.lessons.agents.schemas import GeneratedLessonSchema, StudentProfileSchema, VocabEntrySchema
+from src.lessons.agents.schemas import GeneratedLessonDTO, StudentProfileDTO, VocabEntryDTO
 from src.lessons.enums import LessonStatusEnum, UserVocabularyStatusEnum
 from src.lessons.models import GrammarConceptModel, LessonModel, VocabularyModel
 from src.lessons.uow import LessonUnitOfWork
@@ -19,8 +19,8 @@ class LessonService:
     async def save_generated_lessons(
         self,
         user_id: int,
-        profile: StudentProfileSchema,
-        generated_lessons: list[GeneratedLessonSchema],
+        profile: StudentProfileDTO,
+        generated_lessons: list[GeneratedLessonDTO],
     ) -> list[LessonModel]:
         """Save generated lessons and related entities."""
         async with self._uow as uow:
@@ -65,7 +65,7 @@ class LessonService:
 
     async def _get_or_create_grammar_concept(
         self,
-        lesson: GeneratedLessonSchema,
+        lesson: GeneratedLessonDTO,
         level: LevelEnum,
     ) -> GrammarConceptModel:
         """Get existing grammar concept or create a fallback one."""
@@ -83,7 +83,7 @@ class LessonService:
         self,
         user_id: int,
         level: LevelEnum,
-        lesson: GeneratedLessonSchema,
+        lesson: GeneratedLessonDTO,
     ) -> list[VocabularyModel]:
         """Save lesson vocabulary and user associations."""
         vocabulary_items: list[VocabularyModel] = []
@@ -108,7 +108,7 @@ class LessonService:
 
     async def _get_or_create_vocabulary(
         self,
-        entry: VocabEntrySchema,
+        entry: VocabEntryDTO,
         level: LevelEnum,
         topic: str,
     ) -> VocabularyModel:

@@ -252,6 +252,10 @@ class MistakeRepository(Protocol):
         """Create a new mistake record."""
         ...
 
+    async def get_by_lesson_id(self, lesson_id: int) -> Sequence[MistakeModel]:
+        """Get mistakes for a lesson."""
+        ...
+
     async def get_recent_by_user_id(self, user_id: int, limit: int = 50) -> Sequence[MistakeModel]:
         """Get recent mistakes for a user."""
         ...
@@ -612,6 +616,16 @@ class SqlAlchemyMistakeRepository(BaseRepository[MistakeModel]):
     def __init__(self, session: AsyncSession) -> None:
         """Initialize the repository."""
         super().__init__(model=MistakeModel, session=session, pk_field="id")
+
+    async def get_by_lesson_id(self, lesson_id: int) -> Sequence[MistakeModel]:
+        """Get all mistakes for a lesson with lesson task eagerly loaded."""
+        result = await self.session.execute(
+            select(MistakeModel)
+            .where(MistakeModel.lesson_id == lesson_id)
+            .options(selectinload(MistakeModel.lesson_task))
+            .order_by(MistakeModel.created_at.asc(), MistakeModel.id.asc()),
+        )
+        return result.scalars().all()
 
     async def get_recent_by_user_id(self, user_id: int, limit: int = 50) -> Sequence[MistakeModel]:
         """Get recent mistakes for a user."""

@@ -14,13 +14,13 @@ from config import settings
 from src.infrastructure.database.session import get_standalone_db_session
 from src.lessons.agents.prompts import CURRICULUM_PROMPT, GAP_PROMPT, LESSON_PROMPT
 from src.lessons.agents.schemas import (
-    CurriculumPlanSchema,
-    GapAnalysis,
-    GeneratedLessonSchema,
+    CurriculumPlanDTO,
+    GapAnalysisDTO,
+    GeneratedLessonDTO,
     LessonPipelineState,
-    LessonSummarySchema,
-    StudentProfileSchema,
-    UserGrammarSnapshot,
+    LessonSummaryDTO,
+    StudentProfileDTO,
+    UserGrammarSnapshotDTO,
 )
 from src.lessons.enums import LessonStatusEnum, TaskTypeEnum
 from src.lessons.uow import SqlAlchemyLessonUnitOfWork
@@ -34,13 +34,13 @@ LessonGraph = CompiledStateGraph[LessonPipelineState, None, LessonPipelineState,
 ChatModelFactory = Callable[[], BaseChatModel]
 
 
-def _build_grammar_state(profile: StudentProfileModel) -> list[UserGrammarSnapshot]:
-    snapshots: list[UserGrammarSnapshot] = []
+def _build_grammar_state(profile: StudentProfileModel) -> list[UserGrammarSnapshotDTO]:
+    snapshots: list[UserGrammarSnapshotDTO] = []
     known_grammar = set(profile.known_grammar or [])
 
     for slug in known_grammar:
         snapshots.append(
-            UserGrammarSnapshot(
+            UserGrammarSnapshotDTO(
                 slug=slug,
                 mastery_score=0.9,
                 times_practiced=1,
@@ -52,7 +52,7 @@ def _build_grammar_state(profile: StudentProfileModel) -> list[UserGrammarSnapsh
         if slug in known_grammar:
             continue
         snapshots.append(
-            UserGrammarSnapshot(
+            UserGrammarSnapshotDTO(
                 slug=slug,
                 mastery_score=0.3,
                 times_practiced=1,
@@ -112,7 +112,7 @@ def _lesson_duration_to_seconds(duration: Any) -> int:
     raise ValueError(f"Unsupported lesson duration: {duration}")
 
 
-def _validate_generated_lesson(lesson: GeneratedLessonSchema, index: int) -> list[str]:
+def _validate_generated_lesson(lesson: GeneratedLessonDTO, index: int) -> list[str]:
     errors: list[str] = []
     total = sum(task.duration for task in lesson.tasks)
     if total != lesson.duration:
@@ -174,7 +174,7 @@ class LessonGenerationPipeline:
                 )
                 mistakes = await uow.mistakes.get_recent_by_user_id(user_id=state["user_id"], limit=30)
 
-        state["profile"] = StudentProfileSchema(
+        state["profile"] = StudentProfileDTO(
             level=profile.level,
             goal=profile.goal.value,
             study_frequency=profile.study_frequency.value,
@@ -216,12 +216,12 @@ class LessonGenerationPipeline:
                 "preanalysis_json": json.dumps(preanalysis),
             }
         )
-        state["gap_analysis"] = GapAnalysis(**result)
+        state["gap_analysis"] = GapAnalysisDTO(**result)
         return state
 
     async def plan_curriculum(self, state: LessonPipelineState) -> LessonPipelineState:
         """Plan curriculum using LLM based on gap analysis."""
-        profile: StudentProfileSchema | None = state["profile"]
+        profile: StudentProfileDTO | None = state["profile"]
         if profile is None:
             raise ValueError("Profile is required for curriculum planning")
         chain = CURRICULUM_PROMPT | self.strict_llm_factory() | JsonOutputParser()
@@ -236,15 +236,15 @@ class LessonGenerationPipeline:
                 "gap_json": state["gap_analysis"].model_dump_json(),
             }
         )
-        state["curriculum"] = CurriculumPlanSchema(**result)
+        state["curriculum"] = CurriculumPlanDTO(**result)
         return state
 
     async def _generate_lesson(
         self,
         state: LessonPipelineState,
-        summary: LessonSummarySchema,
-        previous_lessons: list[GeneratedLessonSchema],
-    ) -> GeneratedLessonSchema:
+        summary: LessonSummaryDTO,
+        previous_lessons: list[GeneratedLessonDTO],
+    ) -> GeneratedLessonDTO:
         profile = state["profile"]
         gap_analysis = state["gap_analysis"]
         if profile is None:
@@ -274,11 +274,11 @@ class LessonGenerationPipeline:
                 "skip_grammar": json.dumps(gap_analysis.known_well),
             }
         )
-        return GeneratedLessonSchema(**result)
+        return GeneratedLessonDTO(**result)
 
     async def generate_lessons(self, state: LessonPipelineState) -> LessonPipelineState:
         """Generate detailed lessons from curriculum plan."""
-        generated: list[GeneratedLessonSchema] = []
+        generated: list[GeneratedLessonDTO] = []
         curriculum = state["curriculum"]
         if curriculum is None:
             raise ValueError("Curriculum is required for lesson generation")

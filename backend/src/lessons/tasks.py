@@ -12,7 +12,7 @@ from config_celery.app import celery_app
 from src.infrastructure.database.session import get_standalone_db_session
 from src.lessons.agents.lesson_generator import _get_llm_strict
 from src.lessons.enums import LessonStatusEnum
-from src.lessons.models import LessonMessagesModel
+from src.lessons.models import LessonMessagesModel, LessonModel, LessonTaskModels, MistakeModel
 from src.lessons.repository import SqlAlchemyLessonRepository
 from src.lessons.uow import SqlAlchemyLessonUnitOfWork
 
@@ -28,43 +28,110 @@ def _format_transcript(messages: Sequence[LessonMessagesModel]) -> str:
     return transcript[-MAX_TRANSCRIPT_CHARS:]
 
 
-def _fallback_report(summary: str) -> str:
-    """Build a minimal report when LLM analysis is unavailable."""
-    return "\n".join(
-        [
-            "Lesson analysis",
-            "",
-            summary,
-            "",
-            "Detailed AI analysis is unavailable right now.",
-        ]
+def _format_tasks(tasks: Sequence[LessonTaskModels]) -> str:
+    """Format lesson tasks for report analysis."""
+    if not tasks:
+        return "No lesson tasks were saved."
+
+    lines: list[str] = []
+    for task in sorted(tasks, key=lambda item: item.order):
+        completion = "completed" if task.completed else "not completed"
+        description = f" - {task.description}" if task.description else ""
+        lines.append(
+            f"- #{task.order} {task.title} ({task.task_type.value}, {task.duration}s, {completion}){description}",
+        )
+    return "\n".join(lines)
+
+
+def _format_mistakes(mistakes: Sequence[MistakeModel]) -> str:
+    """Format lesson mistakes for report analysis."""
+    if not mistakes:
+        return "No explicit mistakes were saved."
+
+    lines: list[str] = []
+    for mistake in mistakes:
+        task = mistake.lesson_task
+        task_label = f"task #{task.order} {task.title}" if task is not None else f"task #{mistake.task_id}"
+        lines.append(
+            "- "
+            f"{task_label}: "
+            f"{mistake.original_text} -> {mistake.corrected_text} "
+            f"({mistake.mistake_type}) "
+            f"{mistake.explanation}",
+        )
+    return "\n".join(lines)
+
+
+def _build_analysis_prompt(
+    *,
+    summary: str,
+    lesson: LessonModel,
+    messages: Sequence[LessonMessagesModel],
+    tasks: Sequence[LessonTaskModels],
+    mistakes: Sequence[MistakeModel],
+) -> str:
+    """Build the report prompt from the lesson context."""
+    transcript = _format_transcript(messages)
+    tasks_text = _format_tasks(tasks)
+    mistakes_text = _format_mistakes(mistakes)
+    return (
+        "Create a concise English lesson report for the student.\n"
+        "Use the provided lesson context to analyze the lesson, not just the summary.\n"
+        "Focus on the lesson topic, transcript, mistakes, task completion, "
+        "and whether the student finished the planned work.\n"
+        "Do not copy the raw transcript verbatim.\n"
+        "Use these sections: Summary, Strengths, Mistakes to practice, Task completion, Recommended next step.\n"
+        "Keep it under 260 words.\n\n"
+        f"Lesson topic: {lesson.topic}\n"
+        f"Grammar focus: {lesson.grammar_focus}\n"
+        f"Planned duration: {lesson.duration} seconds\n"
+        f"Started at: {lesson.started_at.isoformat() if lesson.started_at else 'unknown'}\n"
+        f"Finished at: {lesson.finished_at.isoformat() if lesson.finished_at else 'unknown'}\n"
+        f"Lesson status: {lesson.status.value}\n\n"
+        f"Agent summary:\n{summary}\n\n"
+        f"Transcript:\n{transcript or 'No transcript was saved.'}\n\n"
+        f"Mistakes:\n{mistakes_text}\n\n"
+        f"Tasks:\n{tasks_text}\n"
     )
 
 
-async def _build_report(summary: str, messages: Sequence[LessonMessagesModel]) -> str:
+async def _build_report(
+    *,
+    summary: str,
+    lesson: LessonModel,
+    messages: Sequence[LessonMessagesModel],
+    tasks: Sequence[LessonTaskModels],
+    mistakes: Sequence[MistakeModel],
+) -> str | None:
     """Analyze the lesson dialog and return a compact report without transcript copy."""
     if not settings.gemini_api_key:
-        return _fallback_report(summary)
+        logger.warning("Lesson report analysis skipped: Gemini API key is not configured")
+        return None
 
-    transcript = _format_transcript(messages)
-    prompt = (
-        "Create a concise English lesson report for the student. "
-        "Do not include or copy the raw transcript. "
-        "Use these sections: Summary, Strengths, Mistakes to practice, Recommended next step. "
-        "Keep it under 220 words.\n\n"
-        f"Agent summary:\n{summary}\n\n"
-        f"Transcript for analysis only:\n{transcript}"
+    prompt = _build_analysis_prompt(
+        summary=summary,
+        lesson=lesson,
+        messages=messages,
+        tasks=tasks,
+        mistakes=mistakes,
     )
     response = await _get_llm_strict().ainvoke(
         [
-            SystemMessage(content="You are an English teacher writing concise post-lesson feedback."),
+            SystemMessage(
+                content=(
+                    "You are an English teacher writing concise post-lesson feedback. "
+                    "Use the structured lesson context to explain what happened in the lesson."
+                ),
+            ),
             HumanMessage(content=prompt),
         ]
     )
-    content = getattr(response, "content", "")
-    if isinstance(content, str) and content.strip():
-        return content.strip()
-    return _fallback_report(summary)
+    text = str(getattr(response, "text", "")).strip()
+    if text:
+        return text
+
+    logger.warning("Lesson report analysis returned empty content")
+    return None
 
 
 async def analyze_lesson_report(user_id: int, lesson_id: int, summary: str) -> None:
@@ -80,8 +147,18 @@ async def analyze_lesson_report(user_id: int, lesson_id: int, summary: str) -> N
                 logger.info("Lesson %s status is %s; report analysis skipped", lesson_id, lesson.status)
                 return
 
+            tasks = await lesson_uow.lesson_tasks.get_by_lesson_id(lesson_id)
+            mistakes = await lesson_uow.mistakes.get_by_lesson_id(lesson_id)
             messages = await lesson_uow.lesson_messages.get_by_lesson_id(lesson_id)
-            report = await _build_report(summary=summary, messages=messages)
+            report = await _build_report(
+                summary=summary,
+                lesson=lesson,
+                messages=messages,
+                tasks=tasks,
+                mistakes=mistakes,
+            )
+            if report is None:
+                return
             await lesson_uow.lessons.update(
                 lesson_id,
                 status=LessonStatusEnum.analyzed,
