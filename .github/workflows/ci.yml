@@ -33,10 +33,10 @@ jobs:
       - name: Create empty backend .env
         run: touch .env
       - name: Run backend tests in compose stack
-        run: docker compose run --rm api pytest -vv
+        run: docker compose -f docker-compose.yml -f deploy/docker-compose.ci.yml run --rm api pytest -vv
       - name: Stop backend compose stack
         if: always()
-        run: docker compose down -v
+        run: docker compose -f docker-compose.yml -f deploy/docker-compose.ci.yml down -v
 
   frontend:
     runs-on: ubuntu-latest
