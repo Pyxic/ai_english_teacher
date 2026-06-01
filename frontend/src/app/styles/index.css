@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --background: 219 50% 9%;
+    --foreground: 220 47% 95%;
+    --card: 219 42% 18%;
+    --card-foreground: 220 47% 95%;
+    --popover: 219 42% 18%;
+    --popover-foreground: 220 47% 95%;
+    --primary: 244 75% 58%;
+    --primary-foreground: 220 47% 95%;
+    --secondary: 218 43% 15%;
+    --secondary-foreground: 220 47% 95%;
+    --muted: 217 39% 20%;
+    --muted-foreground: 219 28% 67%;
+    --accent: 218 35% 23%;
+    --accent-foreground: 220 47% 95%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 220 47% 95%;
+    --border: 218 35% 25%;
+    --input: 218 35% 25%;
+    --ring: 244 75% 58%;
+    --radius: 0.875rem;
+  }
+
+  * {
+    @apply border-border;
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    margin: 0;
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-image:
+      radial-gradient(circle at top left, rgba(78, 69, 228, 0.14), transparent 32%),
+      radial-gradient(circle at top right, rgba(16, 185, 129, 0.08), transparent 28%);
+    background-attachment: fixed;
+  }
+
+  a {
+    @apply text-inherit no-underline transition-colors;
+  }
+
+  button,
+  input,
+  textarea {
+    font: inherit;
+  }
+
+  code,
+  pre {
+    font-family: 'SFMono-Regular', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}

@@ -1,0 +1,26 @@
+repos:
+  - repo: local
+    hooks:
+      - id: backend-ruff-format
+        name: Backend Ruff format
+        entry: bash -c 'cd backend && uv run ruff format .'
+        language: system
+        pass_filenames: false
+
+      - id: backend-ruff
+        name: Backend Ruff check
+        entry: bash -c 'cd backend && uv run ruff check --output-format=concise .'
+        language: system
+        pass_filenames: false
+
+      - id: backend-mypy
+        name: Backend Mypy
+        entry: bash -c 'cd backend && uv run mypy .'
+        language: system
+        pass_filenames: false
+
+      - id: frontend-eslint
+        name: Frontend ESLint
+        entry: bash -c 'cd frontend && npm run lint'
+        language: system
+        pass_filenames: false

@@ -1,0 +1,180 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0C1424;--surface:#111C30;--card:#1A2640;--card2:#1E2D44;
+  --border:#2A3A58;--pri:#4E45E4;--pri-dim:rgba(78,69,228,.14);
+  --ok:#10B981;--ok-dim:rgba(16,185,129,.14);
+  --txt:#ECF0FA;--sub:#8DA0C4;--muted:#4F6080;--warn:#F59E0B;
+}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--txt)}
+
+/* NAV */
+nav{background:rgba(12,20,36,.97);border-bottom:0.5px solid var(--border);padding:0 60px;display:flex;align-items:center;height:68px;gap:32px}
+.logo{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700}
+.logo-mark{width:34px;height:34px;background:var(--pri);border-radius:9px;display:grid;place-items:center;font-size:17px;font-weight:800;color:#fff}
+.nav-end{margin-left:auto;display:flex;gap:10px;align-items:center}
+.btn-ghost{padding:8px 18px;border-radius:9px;font-size:14px;font-weight:500;color:var(--txt);background:var(--pri-dim);border:0.5px solid rgba(78,69,228,.3);cursor:pointer}
+.btn-pri{padding:9px 22px;border-radius:9px;font-size:14px;font-weight:600;color:#fff;background:var(--pri);border:none;cursor:pointer}
+
+/* HERO */
+.hero{padding:80px 120px 64px;text-align:center}
+.pill{display:inline-flex;align-items:center;gap:7px;background:var(--pri-dim);border:0.5px solid rgba(78,69,228,.3);border-radius:20px;padding:5px 14px;font-size:12px;font-weight:500;margin-bottom:24px}
+.pill-dot{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+h1{font-size:54px;font-weight:700;line-height:1.12;max-width:760px;margin:0 auto 18px}
+h1 em{font-style:normal;color:var(--pri)}
+.hero-sub{font-size:18px;color:var(--sub);max-width:520px;margin:0 auto 36px;line-height:1.65}
+.hero-btns{display:flex;justify-content:center;gap:12px;margin-bottom:12px}
+.cta-main{padding:14px 32px;background:var(--pri);color:#fff;border-radius:12px;font-size:16px;font-weight:600;border:none;cursor:pointer}
+.cta-ghost{padding:14px 26px;background:var(--pri-dim);color:var(--txt);border-radius:12px;font-size:16px;font-weight:500;border:0.5px solid rgba(78,69,228,.3);cursor:pointer}
+.trust{font-size:12px;color:var(--muted)}
+
+/* MOCKUP */
+.mockup{max-width:860px;margin:52px auto 0;background:var(--card);border:0.5px solid var(--border);border-radius:14px;overflow:hidden}
+.chrome{background:var(--card2);padding:10px 16px;display:flex;align-items:center;gap:10px;border-bottom:0.5px solid var(--border)}
+.dots{display:flex;gap:5px}
+.d{width:10px;height:10px;border-radius:50%;background:var(--border)}
+.url{flex:1;max-width:300px;margin:0 auto;background:var(--bg);border-radius:6px;padding:3px 12px;font-size:11px;color:var(--muted);text-align:center}
+.ui{display:grid;grid-template-columns:220px 1fr 200px;min-height:210px}
+
+/* sidebar */
+.ui-side{background:var(--surface);border-right:0.5px solid var(--border);padding:14px}
+.plan-lbl{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:10px}
+.task{display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:7px;font-size:12px;color:var(--sub);margin-bottom:2px}
+.task.active{background:var(--pri-dim);color:var(--txt);font-weight:500}
+.task.done{opacity:.5;text-decoration:line-through}
+.task-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.dot-done{background:var(--ok)}
+.dot-active{background:var(--pri)}
+.dot-idle{background:var(--border)}
+.vocab-row{margin-top:14px;padding-top:10px;border-top:0.5px solid var(--border)}
+.vocab-lbl{font-size:10px;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.chip{display:inline-block;background:var(--ok-dim);color:var(--ok);font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;margin:2px 2px 0 0}
+
+/* transcript */
+.ui-mid{padding:14px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.lbl{font-size:10px;font-weight:600;color:var(--muted);margin-bottom:3px}
+.bubble{padding:8px 11px;border-radius:9px;font-size:12px;line-height:1.5;max-width:90%}
+.b-ai{background:var(--card2)}
+.b-user{background:var(--pri-dim);border:0.5px solid rgba(78,69,228,.2);align-self:flex-end}
+.b-fix{background:var(--ok-dim);border:0.5px solid rgba(16,185,129,.22)}
+.fix-lbl{font-size:10px;color:var(--ok);font-weight:600;margin-bottom:3px}
+.wrong{text-decoration:line-through;color:#EF4444;opacity:.8}
+.right{color:var(--ok);font-weight:600}
+
+/* right panel */
+.ui-right{border-left:0.5px solid var(--border);background:var(--surface);padding:14px}
+.r-lbl{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:6px}
+.pb{height:5px;background:var(--card2);border-radius:3px;overflow:hidden;margin-bottom:12px}
+.pb-fill{height:100%;border-radius:3px}
+.err-box{background:var(--card2);border-radius:7px;padding:9px 10px;font-size:11px;color:var(--sub)}
+.timer{font-size:11px;color:var(--muted);margin-top:10px}
+
+/* CTA FOOTER */
+.cta-section{margin:72px 120px;background:var(--surface);border:0.5px solid rgba(78,69,228,.25);border-radius:20px;padding:60px;text-align:center}
+.cta-section h2{font-size:36px;font-weight:700;margin-bottom:12px}
+.cta-section p{font-size:16px;color:var(--sub);margin-bottom:30px}
+.cta-row{display:flex;justify-content:center;gap:12px}
+
+footer{border-top:0.5px solid var(--border);padding:28px 60px;display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted)}
+.footer-logo{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:var(--txt)}
+.footer-logo-mark{width:26px;height:26px;background:var(--pri);border-radius:7px;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff}
+.footer-links{display:flex;gap:20px}
+.footer-links a{color:var(--muted);text-decoration:none;font-size:13px}
+.footer-links a:hover{color:var(--sub)}
+</style>
+
+<h2 class="sr-only">AlexAI minimal landing page — navbar, hero with product preview, CTA and footer</h2>
+
+<nav>
+  <div class="logo"><div class="logo-mark">A</div>AlexAI</div>
+  <div class="nav-end">
+    <a href="https://app.alexai.io/login" style="text-decoration:none"><button class="btn-ghost">Sign in</button></a>
+    <a href="https://app.alexai.io/register" style="text-decoration:none"><button class="btn-pri">Get started free</button></a>
+  </div>
+</nav>
+
+<div class="hero">
+  <div class="pill"><span class="pill-dot"></span>Real-time AI voice lessons · Beta</div>
+  <h1>Speak English fluently with your <em>personal AI tutor</em></h1>
+  <p class="hero-sub">Voice conversations, AI lesson plans, instant grammar correction — available 24/7, no scheduling needed.</p>
+  <div class="hero-btns">
+    <a href="https://app.alexai.io/register"><button class="cta-main">Start free →</button></a>
+    <a href="https://app.alexai.io/login"><button class="cta-ghost">Sign in</button></a>
+  </div>
+  <div class="trust">Free lesson included · No credit card · Cancel anytime</div>
+
+  <div class="mockup">
+    <div class="chrome">
+      <div class="dots"><div class="d"></div><div class="d"></div><div class="d"></div></div>
+      <div class="url">app.alexai.io/lesson</div>
+    </div>
+    <div class="ui">
+      <div class="ui-side">
+        <div class="plan-lbl">Lesson plan</div>
+        <div class="task done"><span class="task-dot dot-done"></span>Warm-up</div>
+        <div class="task active"><span class="task-dot dot-active"></span>Present Perfect drill</div>
+        <div class="task"><span class="task-dot dot-idle"></span>Travel vocabulary</div>
+        <div class="task"><span class="task-dot dot-idle"></span>Free talk</div>
+        <div class="vocab-row">
+          <div class="vocab-lbl">New words</div>
+          <span class="chip">itinerary</span><span class="chip">landmark</span>
+        </div>
+      </div>
+
+      <div class="ui-mid">
+        <div>
+          <div class="lbl">Alex</div>
+          <div class="bubble b-ai">Have you been anywhere interesting lately?</div>
+        </div>
+        <div style="align-self:flex-end;text-align:right">
+          <div class="lbl" style="text-align:right">You</div>
+          <div class="bubble b-user">Yes, I go to Kyiv last month.</div>
+        </div>
+        <div>
+          <div class="lbl" style="color:var(--ok)">Alex · grammar note</div>
+          <div class="bubble b-fix">
+            <div class="fix-lbl">Correction</div>
+            <span class="wrong">"I go"</span> → <span class="right">"I went"</span> — past simple
+          </div>
+        </div>
+        <div>
+          <div class="lbl">Alex</div>
+          <div class="bubble b-ai">Kyiv! Have you been there before?</div>
+        </div>
+      </div>
+
+      <div class="ui-right">
+        <div class="r-lbl">Task progress</div>
+        <div style="font-size:11px;color:var(--sub);margin-bottom:5px">Correct uses: 1 / 3</div>
+        <div class="pb"><div class="pb-fill" style="width:33%;background:var(--ok)"></div></div>
+        <div class="r-lbl">Lesson</div>
+        <div class="pb"><div class="pb-fill" style="width:28%;background:var(--pri)"></div></div>
+        <div class="r-lbl" style="margin-top:4px">Mistake</div>
+        <div class="err-box">"I go" → "I went"<br><span style="font-size:10px;color:var(--muted)">Past simple</span></div>
+        <div class="timer">⏱ 08 min 14 sec</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cta-section">
+  <h2>Ready to start speaking?</h2>
+  <p>Your first lesson is free. No credit card required.</p>
+  <div class="cta-row">
+    <a href="https://app.alexai.io/register"><button class="cta-main">Create free account →</button></a>
+    <a href="https://app.alexai.io/login"><button class="cta-ghost">Sign in to dashboard</button></a>
+  </div>
+</div>
+
+<footer>
+  <div class="footer-logo"><div class="footer-logo-mark">A</div>AlexAI</div>
+  <div class="footer-links">
+    <a href="#">Features</a>
+    <a href="#">Privacy</a>
+    <a href="#">Terms</a>
+    <a href="https://app.alexai.io/login">Sign in</a>
+    <a href="https://app.alexai.io/register">Register</a>
+  </div>
+  <span>© 2026 AlexAI</span>
+</footer>
