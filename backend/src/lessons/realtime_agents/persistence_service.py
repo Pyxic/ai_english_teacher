@@ -7,13 +7,9 @@ class stays focused on conversation logic.
 
 import importlib
 import logging
-import sys
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import datetime
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 
 from sqlalchemy.ext.asyncio import AsyncSession
 

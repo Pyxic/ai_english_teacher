@@ -3,15 +3,10 @@
 Deduplicates STT / LLM / TTS / VAD setup shared by entrypoint and tests.
 """
 
-import sys
-from pathlib import Path
-
 from livekit.agents import AgentSession, inference, tts
 from livekit.agents.types import NOT_GIVEN
 from livekit.plugins import google, groq, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
-
-sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 
 from config import settings
 from config.settings import Settings, TTSProvider
