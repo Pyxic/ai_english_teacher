@@ -1,0 +1,17 @@
+services:
+  api:
+    env_file: !reset []
+    ports: !reset []
+
+  db:
+    ports: !reset []
+
+  migrator:
+    env_file: !reset []
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
+  rmq:
+    ports: !reset []

@@ -3,6 +3,7 @@
 .vscode/
 .codex/
 .windsurf/
+backend/.windsurf/
 
 # Environment and local secrets
 .env

@@ -92,14 +92,35 @@ celerybeat: ## Run Celery beat scheduler for periodic tasks
 services-up: ## Start local dependencies (db, redis, rabbitmq)
 	docker compose up -d --wait db redis rmq
 
+.PHONY: rabbit-up
+rabbit-up: ## Start only local RabbitMQ
+	docker compose up -d --wait rmq
+
+.PHONY: rabbit-down
+rabbit-down: ## Stop only local RabbitMQ
+	docker compose stop rmq
+
 .PHONY: services-down
 services-down: ## Stop local dependencies
 	docker compose down
 
+.PHONY: otel
+otel: ## Start standalone OpenTelemetry stack (Grafana + Tempo + Prometheus) at http://localhost:3000
+	docker start otel-lgtm 2>/dev/null || docker run -d --name otel-lgtm \
+		-p 3000:3000 -p 4317:4317 -p 4318:4318 \
+		-v $(PWD)/deploy/prometheus.yaml:/otel-lgtm/prometheus.yaml \
+		-v $(PWD)/deploy/grafana/dashboards:/var/lib/grafana/dashboards \
+		-v $(PWD)/deploy/grafana/provisioning/dashboards/backend.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/backend.yaml \
+		grafana/otel-lgtm
+
+.PHONY: otel-down
+otel-down: ## Stop the standalone OpenTelemetry stack
+	docker stop otel-lgtm
+
 .PHONY: run-voice-agent
-run-voice-agent: ## Stop local dependencies
+run-voice-agent: ## Run the LiveKit realtime teacher agent worker
 	$(UV) run python -m src.lessons.realtime_agents.teacher_agent start
 
 .PHONY: livekit-server
-livekit-server: ## Stop local dependencies
+livekit-server: ## Run a local LiveKit server in dev mode
 	livekit-server --dev

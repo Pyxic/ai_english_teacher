@@ -81,6 +81,7 @@ async def dbsession(
     session_maker = async_sessionmaker(
         connection,
         expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
     )
     session = session_maker()
 
