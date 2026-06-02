@@ -23,6 +23,7 @@ from opentelemetry.sdk.resources import (
 )
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from prometheus_fastapi_instrumentator import metrics as prom_metrics
 from prometheus_fastapi_instrumentator.instrumentation import (
     PrometheusFastApiInstrumentator,
 )
@@ -127,9 +128,13 @@ def setup_prometheus(app: FastAPI) -> None:
 
     :param app: current application.
     """
-    PrometheusFastApiInstrumentator(should_group_status_codes=False).instrument(
-        app,
-    ).expose(app, should_gzip=True, name="prometheus_metrics")
+    instrumentator = PrometheusFastApiInstrumentator(should_group_status_codes=False)
+    instrumentator.add(
+        prom_metrics.default(
+            latency_lowr_buckets=(0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0),
+        )
+    )
+    instrumentator.instrument(app).expose(app, should_gzip=True, name="prometheus_metrics")
 
 
 @asynccontextmanager

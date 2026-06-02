@@ -72,9 +72,10 @@ class UserService:
         values = data.model_dump(exclude_unset=True)
         async with self._uow as uow:
             profile = await uow.profiles.get_by_user_id(user_id=user.id)
-            if profile is not None and values:
-                profile = await uow.profiles.update_by_user_id(user_id=user.id, values=values)
+            if profile is None:
+                raise NotFoundException(message="Profile not found.")
+            if values:
+                for key, value in values.items():
+                    setattr(profile, key, value)
                 await uow.commit()
-        if profile is None:
-            raise NotFoundException(message="Profile not found.")
         return profile

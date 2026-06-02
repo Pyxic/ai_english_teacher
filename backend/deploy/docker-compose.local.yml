@@ -1,0 +1,7 @@
+services:
+  # Remaps host ports to avoid clashing with locally running services
+  # (e.g. native Postgres/RabbitMQ/Redis). Container-to-container traffic
+  # still uses the default ports over the internal docker network.
+  db:
+    ports:
+      - "5433:5432"
