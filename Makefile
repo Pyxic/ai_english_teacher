@@ -30,6 +30,14 @@ frontend-check: ## Run frontend lint, tests, and build
 .PHONY: check
 check: backend-check frontend-check ## Run all repository checks
 
+.PHONY: secret-scan
+secret-scan: ## Run a full-history Gitleaks scan before public push
+	@if command -v gitleaks >/dev/null 2>&1; then \
+		gitleaks git --redact --verbose --log-opts="--all"; \
+	else \
+		docker run --rm -v "$(CURDIR):/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact --verbose --log-opts="--all" /repo; \
+	fi
+
 .PHONY: pre-commit-install
 pre-commit-install: ## Install root pre-commit hooks
 	cd backend && uv run pre-commit install -c ../.pre-commit-config.yaml

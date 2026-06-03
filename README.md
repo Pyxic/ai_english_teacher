@@ -194,10 +194,27 @@ Frontend configuration:
 ```bash
 make backend-check       # Ruff format check, Ruff lint, Mypy, Pytest
 make frontend-check      # ESLint, Vitest, production build
+make secret-scan         # Full-history Gitleaks scan
 make check               # Backend and frontend checks
 make pre-commit-install  # Install repository-level pre-commit hooks
 make pre-commit          # Run all pre-commit hooks
 ```
+
+## Secret Scanning
+
+CI runs Gitleaks on every push and pull request. The checkout uses full history so the scanner can detect credentials committed outside the latest diff.
+
+Before the first public push, run a full-history local scan from the repository root:
+
+```bash
+make secret-scan
+```
+
+If it reports a real credential, rotate the credential first, then remove it from Git history before publishing the repository.
+
+## Dependency Updates
+
+Dependabot checks backend `uv` dependencies in `backend/pyproject.toml` and `backend/uv.lock`, and frontend npm dependencies in `frontend/package.json` and `frontend/package-lock.json`. It runs weekly on Monday morning and groups dependency updates by area.
 
 Backend-only commands:
 
