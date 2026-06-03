@@ -74,9 +74,24 @@ RABBIT_VHOST=/
 LLM provider keys are optional at boot, but generation and report flows need the provider used by the code path you run:
 
 ```bash
+ANTHROPIC_API_KEY=
 GEMINI_API_KEY=
+OPENAI_API_KEY=
 XAI_API_KEY=
 GROQ_API_KEY=
+```
+
+Background lesson generation and report analysis support `google`, `openai`, and `anthropic` providers. They default to Gemini and can be tuned independently:
+
+```bash
+LESSON_GENERATION_LLM_PROVIDER=google
+LESSON_GENERATION_STRICT_MODEL=gemini-3.5-flash
+LESSON_GENERATION_CREATIVE_MODEL=gemini-3.5-flash
+LESSON_GENERATION_STRICT_TEMPERATURE=0.3
+LESSON_GENERATION_CREATIVE_TEMPERATURE=0.8
+LESSON_REPORT_LLM_PROVIDER=google
+LESSON_REPORT_LLM_MODEL=gemini-3.5-flash
+LESSON_REPORT_LLM_TEMPERATURE=0.3
 ```
 
 The frontend dev server must be allowed by CORS:
@@ -243,6 +258,19 @@ For direct console testing against a lesson:
 
 ```bash
 uv run python src/lessons/realtime_agents/teacher_agent.py console --user-id 1 --lesson-id 1
+```
+
+The realtime teacher agent currently supports the cascade pipeline, with provider choices intentionally limited to the implemented LiveKit plugins:
+
+```bash
+REALTIME_VOICE_PIPELINE_MODE=cascade
+REALTIME_STT_PROVIDER=groq
+REALTIME_STT_MODEL=whisper-large-v3-turbo
+REALTIME_LLM_PROVIDER=google
+REALTIME_LLM_MODEL=gemini-2.5-flash
+REALTIME_LANGUAGE=en
+REALTIME_TTS_CLOUD_MODEL=xai/tts-1
+REALTIME_TTS_VOICE=ara
 ```
 
 ### Local Piper TTS

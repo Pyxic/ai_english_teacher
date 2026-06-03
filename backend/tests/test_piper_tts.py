@@ -11,7 +11,7 @@ from _pytest.monkeypatch import MonkeyPatch
 from livekit.agents import APIConnectionError
 from pydantic import ValidationError
 
-from config.settings import Settings, TTSProvider
+from config.settings import RealtimeVoicePipelineMode, Settings, TTSProvider
 from src.lessons.realtime_agents import session_factory
 from src.lessons.realtime_agents.piper_tts import (
     PiperTTS,
@@ -76,6 +76,11 @@ def test_tts_provider_defaults_to_cloud() -> None:
 def test_tts_provider_rejects_unknown_value() -> None:
     with pytest.raises(ValidationError):
         make_settings(tts_provider="unknown")
+
+
+def test_realtime_voice_pipeline_mode_rejects_unknown_value() -> None:
+    with pytest.raises(ValidationError):
+        make_settings(realtime_voice_pipeline_mode="realtime")
 
 
 def test_piper_settings_require_model_path() -> None:
@@ -214,9 +219,19 @@ def test_build_tts_provider_uses_cloud_by_default(monkeypatch: MonkeyPatch) -> N
 
     monkeypatch.setattr(session_factory.inference, "TTS", FakeCloudTTS)
 
-    provider = session_factory.build_tts_provider(make_settings(xai_api_key="xai-key"))
+    provider = session_factory.build_tts_provider(
+        make_settings(
+            xai_api_key="xai-key",
+            realtime_tts_cloud_model="xai/test-tts",
+            realtime_tts_voice="test-voice",
+            realtime_language="uk",
+        )
+    )
 
     assert isinstance(provider, FakeCloudTTS)
+    assert calls[0]["model"] == "xai/test-tts"
+    assert calls[0]["voice"] == "test-voice"
+    assert calls[0]["language"] == "uk"
     assert calls[0]["api_key"] == "xai-key"
 
 
@@ -258,9 +273,34 @@ def test_build_agent_session_uses_configured_tts(monkeypatch: MonkeyPatch) -> No
     monkeypatch.setattr(session_factory, "MultilingualModel", lambda: "turn-detector")
     monkeypatch.setattr(session_factory, "build_tts_provider", lambda app_settings: fake_tts)
 
-    session = session_factory.build_agent_session(vad=cast(Any, "vad"), app_settings=make_settings())
+    session = session_factory.build_agent_session(
+        vad=cast(Any, "vad"),
+        app_settings=make_settings(
+            realtime_voice_pipeline_mode=RealtimeVoicePipelineMode.CASCADE,
+            realtime_stt_model="whisper-test",
+            realtime_llm_model="gemini-test",
+            realtime_language="uk",
+            gemini_api_key="gemini-key",
+            groq_api_key="groq-key",
+        ),
+    )
 
     assert isinstance(session, FakeAgentSession)
+    assert created["stt"] == (
+        "stt",
+        {
+            "model": "whisper-test",
+            "language": "uk",
+            "api_key": "groq-key",
+        },
+    )
+    assert created["llm"] == (
+        "llm",
+        {
+            "model": "gemini-test",
+            "api_key": "gemini-key",
+        },
+    )
     assert created["tts"] is fake_tts
     assert created["vad"] == "vad"
     assert created["turn_detection"] == "turn-detector"

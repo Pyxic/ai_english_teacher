@@ -721,7 +721,7 @@ async def test_lesson_report_analysis_ignores_empty_llm_content(
 
     monkeypatch.setattr(lesson_tasks, "get_standalone_db_session", session_factory)
     monkeypatch.setattr(lesson_tasks.settings, "gemini_api_key", "test-key")
-    monkeypatch.setattr(lesson_tasks, "_get_llm_strict", lambda: SimpleNamespace(ainvoke=fake_ainvoke))
+    monkeypatch.setattr(lesson_tasks, "get_report_llm", lambda: SimpleNamespace(ainvoke=fake_ainvoke))
 
     await lesson_tasks.analyze_lesson_report(user_id=user.id, lesson_id=lesson.id, summary="summary")
     await dbsession.refresh(lesson)
@@ -756,7 +756,7 @@ async def test_lesson_report_analysis_extracts_text_blocks_from_llm_response(
 
     monkeypatch.setattr(lesson_tasks, "get_standalone_db_session", session_factory)
     monkeypatch.setattr(lesson_tasks.settings, "gemini_api_key", "test-key")
-    monkeypatch.setattr(lesson_tasks, "_get_llm_strict", lambda: SimpleNamespace(ainvoke=fake_ainvoke))
+    monkeypatch.setattr(lesson_tasks, "get_report_llm", lambda: SimpleNamespace(ainvoke=fake_ainvoke))
 
     await lesson_tasks.analyze_lesson_report(user_id=user.id, lesson_id=lesson.id, summary="summary")
     await dbsession.refresh(lesson)

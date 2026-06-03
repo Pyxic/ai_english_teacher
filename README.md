@@ -95,9 +95,21 @@ LIVEKIT_API_SECRET=secret
 Set one or more LLM provider keys depending on the flows you run:
 
 ```bash
+ANTHROPIC_API_KEY=
 GEMINI_API_KEY=
+OPENAI_API_KEY=
 XAI_API_KEY=
 GROQ_API_KEY=
+```
+
+The background lesson workflows support `google`, `openai`, and `anthropic` providers. They default to Gemini and can be tuned independently:
+
+```bash
+LESSON_GENERATION_LLM_PROVIDER=google
+LESSON_GENERATION_STRICT_MODEL=gemini-3.5-flash
+LESSON_GENERATION_CREATIVE_MODEL=gemini-3.5-flash
+LESSON_REPORT_LLM_PROVIDER=google
+LESSON_REPORT_LLM_MODEL=gemini-3.5-flash
 ```
 
 ### 3. Start local infrastructure
@@ -144,6 +156,19 @@ Run the teacher agent worker in another shell:
 cd backend && make run-voice-agent
 ```
 
+The realtime teacher agent currently supports the cascade pipeline:
+
+```bash
+REALTIME_VOICE_PIPELINE_MODE=cascade
+REALTIME_STT_PROVIDER=groq
+REALTIME_STT_MODEL=whisper-large-v3-turbo
+REALTIME_LLM_PROVIDER=google
+REALTIME_LLM_MODEL=gemini-2.5-flash
+REALTIME_LANGUAGE=en
+REALTIME_TTS_CLOUD_MODEL=xai/tts-1
+REALTIME_TTS_VOICE=ara
+```
+
 For local Piper TTS, place model files outside the repository and configure:
 
 ```bash
@@ -177,9 +202,14 @@ Backend settings are read from environment variables without a prefix. See `back
 | `LIVEKIT_URL` | Yes | LiveKit server URL used by voice sessions. |
 | `LIVEKIT_API_KEY` | Yes | LiveKit API key. |
 | `LIVEKIT_API_SECRET` | Yes | LiveKit API secret. |
+| `ANTHROPIC_API_KEY` | No | LLM provider key for generation/report flows that use Anthropic. |
 | `GEMINI_API_KEY` | No | LLM provider key for generation/report flows that use Gemini. |
+| `OPENAI_API_KEY` | No | LLM provider key for generation/report flows that use OpenAI. |
 | `XAI_API_KEY` | No | Optional xAI provider key. |
 | `GROQ_API_KEY` | No | Optional Groq provider key. |
+| `LESSON_GENERATION_*`, `LESSON_REPORT_*` | No | Background lesson LLM provider (`google`, `openai`, `anthropic`), model, and temperature settings. |
+| `REALTIME_VOICE_PIPELINE_MODE` | No | Supported value is `cascade`. |
+| `REALTIME_STT_*`, `REALTIME_LLM_*`, `REALTIME_LANGUAGE`, `REALTIME_TTS_*` | No | Current LiveKit cascade pipeline model and voice settings. |
 | `TTS_PROVIDER` | No | `cloud` or `piper`. |
 | `PIPER_MODEL_PATH` | Piper only | Local Piper voice model path. |
 

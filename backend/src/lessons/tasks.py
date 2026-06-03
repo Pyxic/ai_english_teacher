@@ -10,7 +10,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from config import settings
 from config_celery.app import celery_app
 from src.infrastructure.database.session import get_standalone_db_session
-from src.lessons.agents.lesson_generator import _get_llm_strict
+from src.lessons.agents.lesson_generator import get_report_llm
 from src.lessons.enums import LessonStatusEnum
 from src.lessons.models import LessonMessagesModel, LessonModel, LessonTaskModels, MistakeModel
 from src.lessons.repository import SqlAlchemyLessonRepository
@@ -104,8 +104,11 @@ async def _build_report(
     mistakes: Sequence[MistakeModel],
 ) -> str | None:
     """Analyze the lesson dialog and return a compact report without transcript copy."""
-    if not settings.gemini_api_key:
-        logger.warning("Lesson report analysis skipped: Gemini API key is not configured")
+    if not settings.api_key_for_lesson_workflow_llm_provider(settings.lesson_report_llm_provider):
+        logger.warning(
+            "Lesson report analysis skipped: API key is not configured for %s",
+            settings.lesson_report_llm_provider,
+        )
         return None
 
     prompt = _build_analysis_prompt(
@@ -115,7 +118,7 @@ async def _build_report(
         tasks=tasks,
         mistakes=mistakes,
     )
-    response = await _get_llm_strict().ainvoke(
+    response = await get_report_llm().ainvoke(
         [
             SystemMessage(
                 content=(

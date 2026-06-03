@@ -4,13 +4,17 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from pydantic import SecretStr
 
 from config import settings
+from config.settings import LessonWorkflowLLMProvider
 from src.infrastructure.database.session import get_standalone_db_session
 from src.lessons.agents.prompts import CURRICULUM_PROMPT, GAP_PROMPT, LESSON_PROMPT
 from src.lessons.agents.schemas import (
@@ -32,6 +36,13 @@ logger = logging.getLogger(__name__)
 LESSON_BATCH_SIZE = 3
 LessonGraph = CompiledStateGraph[LessonPipelineState, None, LessonPipelineState, LessonPipelineState]
 ChatModelFactory = Callable[[], BaseChatModel]
+
+
+def _required_secret(value: str | None, *, provider: LessonWorkflowLLMProvider) -> SecretStr:
+    """Return a provider API key as SecretStr or raise a clear configuration error."""
+    if value is None:
+        raise ValueError(f"API key is required for lesson workflow LLM provider: {provider}")
+    return SecretStr(value)
 
 
 def _build_grammar_state(profile: StudentProfileModel) -> list[UserGrammarSnapshotDTO]:
@@ -86,20 +97,53 @@ def _deterministic_preanalysis(state: LessonPipelineState) -> dict[str, Any]:
     }
 
 
-def _get_llm_strict() -> ChatGoogleGenerativeAI:
-    return ChatGoogleGenerativeAI(
-        model="gemini-3.5-flash",
-        temperature=0.3,
-        api_key=settings.gemini_api_key,
+def _build_lesson_workflow_llm(
+    *,
+    provider: LessonWorkflowLLMProvider,
+    model: str,
+    temperature: float,
+) -> BaseChatModel:
+    """Create an LLM for background lesson workflows."""
+    if provider == LessonWorkflowLLMProvider.ANTHROPIC:
+        return ChatAnthropic(
+            model_name=model,
+            temperature=temperature,
+            timeout=None,
+            stop=None,
+            api_key=_required_secret(settings.anthropic_api_key, provider=provider),
+        )
+    if provider == LessonWorkflowLLMProvider.GOOGLE:
+        return ChatGoogleGenerativeAI(model=model, temperature=temperature, api_key=settings.gemini_api_key)
+    if provider == LessonWorkflowLLMProvider.OPENAI:
+        api_key = SecretStr(settings.openai_api_key) if settings.openai_api_key is not None else None
+        return ChatOpenAI(model=model, temperature=temperature, api_key=api_key)
+    raise ValueError(f"Unsupported lesson workflow LLM provider: {provider}")
+
+
+def get_llm_strict() -> BaseChatModel:
+    """Create strict lesson generation LLM client."""
+    return _build_lesson_workflow_llm(
+        provider=settings.lesson_generation_llm_provider,
+        model=settings.lesson_generation_strict_model,
+        temperature=settings.lesson_generation_strict_temperature,
     )
 
 
-def get_llm() -> ChatGoogleGenerativeAI:
-    """Create default lesson generation LLM client."""
-    return ChatGoogleGenerativeAI(
-        model="gemini-3.5-flash",
-        temperature=0.8,
-        api_key=settings.gemini_api_key,
+def get_llm() -> BaseChatModel:
+    """Create default creative lesson generation LLM client."""
+    return _build_lesson_workflow_llm(
+        provider=settings.lesson_generation_llm_provider,
+        model=settings.lesson_generation_creative_model,
+        temperature=settings.lesson_generation_creative_temperature,
+    )
+
+
+def get_report_llm() -> BaseChatModel:
+    """Create lesson report analysis LLM client."""
+    return _build_lesson_workflow_llm(
+        provider=settings.lesson_report_llm_provider,
+        model=settings.lesson_report_llm_model,
+        temperature=settings.lesson_report_llm_temperature,
     )
 
 
@@ -146,7 +190,7 @@ class LessonGenerationPipeline:
         self,
         *,
         lesson_batch_size: int = LESSON_BATCH_SIZE,
-        strict_llm_factory: ChatModelFactory = _get_llm_strict,
+        strict_llm_factory: ChatModelFactory = get_llm_strict,
         creative_llm_factory: ChatModelFactory = get_llm,
     ) -> None:
         if lesson_batch_size <= 0:

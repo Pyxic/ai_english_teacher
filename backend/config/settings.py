@@ -26,6 +26,32 @@ class TTSProvider(enum.StrEnum):
     PIPER = "piper"
 
 
+class LessonWorkflowLLMProvider(enum.StrEnum):
+    """Supported LLM providers for background lesson generation and report workflows."""
+
+    ANTHROPIC = "anthropic"
+    GOOGLE = "google"
+    OPENAI = "openai"
+
+
+class RealtimeVoicePipelineMode(enum.StrEnum):
+    """Supported realtime voice session pipeline modes."""
+
+    CASCADE = "cascade"
+
+
+class RealtimeSTTProvider(enum.StrEnum):
+    """Supported realtime cascade STT providers."""
+
+    GROQ = "groq"
+
+
+class RealtimeLLMProvider(enum.StrEnum):
+    """Supported realtime cascade LLM providers."""
+
+    GOOGLE = "google"
+
+
 class Settings(BaseSettings):
     """
     Application settings.
@@ -73,8 +99,9 @@ class Settings(BaseSettings):
     prometheus_dir: Path = TEMP_DIR / "prom"
     opentelemetry_endpoint: str | None = None
 
+    anthropic_api_key: str | None = None
     gemini_api_key: str | None = None
-
+    openai_api_key: str | None = None
     xai_api_key: str | None = None
 
     # LiveKit
@@ -82,8 +109,28 @@ class Settings(BaseSettings):
     livekit_api_key: str
     livekit_api_secret: str
 
-    # Groq API (free alternative for LLM)
+    # AI provider keys
     groq_api_key: str = ""
+
+    # Background lesson LLM workflows
+    lesson_generation_llm_provider: LessonWorkflowLLMProvider = LessonWorkflowLLMProvider.GOOGLE
+    lesson_generation_strict_model: str = "gemini-3.5-flash"
+    lesson_generation_creative_model: str = "gemini-3.5-flash"
+    lesson_generation_strict_temperature: float = 0.3
+    lesson_generation_creative_temperature: float = 0.8
+    lesson_report_llm_provider: LessonWorkflowLLMProvider = LessonWorkflowLLMProvider.GOOGLE
+    lesson_report_llm_model: str = "gemini-3.5-flash"
+    lesson_report_llm_temperature: float = 0.3
+
+    # Realtime agent cascade pipeline
+    realtime_voice_pipeline_mode: RealtimeVoicePipelineMode = RealtimeVoicePipelineMode.CASCADE
+    realtime_stt_provider: RealtimeSTTProvider = RealtimeSTTProvider.GROQ
+    realtime_stt_model: str = "whisper-large-v3-turbo"
+    realtime_llm_provider: RealtimeLLMProvider = RealtimeLLMProvider.GOOGLE
+    realtime_llm_model: str = "gemini-2.5-flash"
+    realtime_language: str = "en"
+    realtime_tts_cloud_model: str = "xai/tts-1"
+    realtime_tts_voice: str = "ara"
 
     # Realtime agent TTS
     tts_provider: TTSProvider = TTSProvider.CLOUD
@@ -120,6 +167,16 @@ class Settings(BaseSettings):
 
         if self.piper_volume <= 0:
             raise ValueError("PIPER_VOLUME must be greater than 0")
+
+    def api_key_for_lesson_workflow_llm_provider(self, provider: LessonWorkflowLLMProvider) -> str | None:
+        """Return the API key for a configured background lesson workflow LLM provider."""
+        if provider == LessonWorkflowLLMProvider.ANTHROPIC:
+            return self.anthropic_api_key
+        if provider == LessonWorkflowLLMProvider.GOOGLE:
+            return self.gemini_api_key
+        if provider == LessonWorkflowLLMProvider.OPENAI:
+            return self.openai_api_key
+        raise ValueError(f"Unsupported lesson workflow LLM provider: {provider}")
 
     @property
     def db_url(self) -> URL:

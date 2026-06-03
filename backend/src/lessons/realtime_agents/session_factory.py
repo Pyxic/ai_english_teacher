@@ -3,14 +3,45 @@
 Deduplicates STT / LLM / TTS / VAD setup shared by entrypoint and tests.
 """
 
+from typing import Any
+
 from livekit.agents import AgentSession, inference, tts
 from livekit.agents.types import NOT_GIVEN
 from livekit.plugins import google, groq, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
 from config import settings
-from config.settings import Settings, TTSProvider
+from config.settings import (
+    RealtimeLLMProvider,
+    RealtimeSTTProvider,
+    RealtimeVoicePipelineMode,
+    Settings,
+    TTSProvider,
+)
 from src.lessons.realtime_agents.piper_tts import PiperTTS
+
+
+def build_stt_provider(app_settings: Settings = settings) -> Any:
+    """Create the configured realtime cascade STT provider."""
+    if app_settings.realtime_stt_provider != RealtimeSTTProvider.GROQ:
+        raise ValueError(f"Unsupported realtime STT provider: {app_settings.realtime_stt_provider}")
+
+    return groq.STT(
+        model=app_settings.realtime_stt_model,
+        language=app_settings.realtime_language,
+        api_key=app_settings.groq_api_key,
+    )
+
+
+def build_realtime_llm_provider(app_settings: Settings = settings) -> Any:
+    """Create the configured realtime cascade LLM provider."""
+    if app_settings.realtime_llm_provider != RealtimeLLMProvider.GOOGLE:
+        raise ValueError(f"Unsupported realtime LLM provider: {app_settings.realtime_llm_provider}")
+
+    return google.LLM(
+        model=app_settings.realtime_llm_model,
+        api_key=app_settings.gemini_api_key or NOT_GIVEN,
+    )
 
 
 def build_tts_provider(app_settings: Settings = settings) -> tts.TTS[object]:
@@ -31,25 +62,21 @@ def build_tts_provider(app_settings: Settings = settings) -> tts.TTS[object]:
         )
 
     return inference.TTS(
-        model="xai/tts-1",
-        voice="ara",
-        language="en",
+        model=app_settings.realtime_tts_cloud_model,
+        voice=app_settings.realtime_tts_voice,
+        language=app_settings.realtime_language,
         api_key=app_settings.xai_api_key or NOT_GIVEN,
     )
 
 
 def build_agent_session(vad: silero.VAD, app_settings: Settings = settings) -> AgentSession[object]:
-    """Create an AgentSession with Groq STT, Gemini LLM + TTS, and Silero VAD."""
+    """Create an AgentSession for the configured realtime voice pipeline."""
+    if app_settings.realtime_voice_pipeline_mode != RealtimeVoicePipelineMode.CASCADE:
+        raise ValueError(f"Unsupported realtime voice pipeline mode: {app_settings.realtime_voice_pipeline_mode}")
+
     return AgentSession(
-        stt=groq.STT(
-            model="whisper-large-v3-turbo",
-            language="en",
-            api_key=app_settings.groq_api_key,
-        ),
-        llm=google.LLM(
-            model="gemini-2.5-flash",
-            api_key=app_settings.gemini_api_key or NOT_GIVEN,
-        ),
+        stt=build_stt_provider(app_settings),
+        llm=build_realtime_llm_provider(app_settings),
         tts=build_tts_provider(app_settings),
         vad=vad,
         turn_detection=MultilingualModel(),
