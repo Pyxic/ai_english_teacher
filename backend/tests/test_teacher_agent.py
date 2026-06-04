@@ -29,6 +29,7 @@ from src.lessons.models import (
 )
 from src.lessons.realtime_agents.persistence_service import TeacherPersistenceService
 from src.lessons.realtime_agents.teacher_agent import (
+    LESSON_PROGRESS_TOPIC,
     LOCAL_LESSON_ID_ENV,
     LOCAL_USER_ID_ENV,
     EnglishTeacherAgent,
@@ -67,6 +68,19 @@ class FakeTeacherPersistence:
 
     async def complete_task(self, task_id: int, lesson_id: int) -> str:
         return f"Task {task_id} completed."
+
+
+class FakeLocalParticipant:
+    def __init__(self) -> None:
+        self.published_data = []
+
+    async def publish_data(self, payload: str, *, reliable: bool = True, topic: str = "", **kwargs: object) -> None:
+        self.published_data.append({"payload": payload, "reliable": reliable, "topic": topic, **kwargs})
+
+
+class FakeRoom:
+    def __init__(self) -> None:
+        self.local_participant = FakeLocalParticipant()
 
 
 @pytest.fixture
@@ -516,6 +530,31 @@ async def test_complete_task_commits_completion(
     task = await fetch_from_db(LessonTaskModels, task_id)
     assert result == f"Task {task_id} completed."
     assert task.completed is True
+
+
+async def test_agent_complete_task_publishes_lesson_progress_event(
+    lesson_context,
+    fake_persistence: FakeTeacherPersistence,
+) -> None:
+    agent = EnglishTeacherAgent(
+        lesson_context=lesson_context,
+        user_id=7,
+        lesson_id=42,
+        persistence=fake_persistence,
+    )
+    room = FakeRoom()
+    agent._room = room  # noqa: SLF001
+
+    result = await call_tool(agent.complete_task)(context=None, task_id=99)
+
+    assert result == "Task 99 completed."
+    assert room.local_participant.published_data == [
+        {
+            "payload": '{"type": "lesson.task.completed", "lesson_id": 42, "task_id": 99, "completed": true}',
+            "reliable": True,
+            "topic": LESSON_PROGRESS_TOPIC,
+        }
+    ]
 
 
 async def test_finish_lesson_is_idempotent(

@@ -30,6 +30,7 @@ from src.users.uow import SqlAlchemyUserUnitOfWork
 logger = logging.getLogger("agent")
 LOCAL_USER_ID_ENV = "TEACHER_AGENT_USER_ID"
 LOCAL_LESSON_ID_ENV = "TEACHER_AGENT_LESSON_ID"
+LESSON_PROGRESS_TOPIC = "lesson-progress"
 
 
 class EnglishTeacherAgent(Agent):
@@ -90,6 +91,7 @@ class EnglishTeacherAgent(Agent):
         self.lesson_id = lesson_id
         self._persistence = persistence
         self._agent_session: AgentSession[Any] | None = None
+        self._room: rtc.Room | None = None
         self._pending_message_saves: set[asyncio.Task[None]] = set()
         self._message_sequence = 0
         self._lesson_end_requested = False
@@ -178,7 +180,30 @@ class EnglishTeacherAgent(Agent):
         task_id: int,
     ) -> str:
         """Complete the lesson task."""
-        return await self._persistence.complete_task(task_id, self.lesson_id)
+        result = await self._persistence.complete_task(task_id, self.lesson_id)
+        await self._publish_lesson_progress_event(
+            {
+                "type": "lesson.task.completed",
+                "lesson_id": self.lesson_id,
+                "task_id": task_id,
+                "completed": True,
+            }
+        )
+        return result
+
+    async def _publish_lesson_progress_event(self, payload: dict[str, object]) -> None:
+        """Notify connected clients that durable lesson progress changed."""
+        if self._room is None:
+            return
+
+        try:
+            await self._room.local_participant.publish_data(
+                json.dumps(payload),
+                reliable=True,
+                topic=LESSON_PROGRESS_TOPIC,
+            )
+        except Exception:
+            logger.warning("Failed to publish lesson progress data event", exc_info=True)
 
     async def on_user_turn_completed(self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage) -> None:
         """Track exchange count for level assessment."""
@@ -274,6 +299,7 @@ async def _start_session(agent: EnglishTeacherAgent, room: rtc.Room, vad: silero
     """Wire the agent to a LiveKit room and generate the opening greeting."""
     agent_session = build_agent_session(vad)
     agent._agent_session = agent_session  # noqa: SLF001
+    agent._room = room  # noqa: SLF001
 
     @agent_session.on("conversation_item_added")
     def _on_conversation_item_added(event: ConversationItemAddedEvent) -> None:

@@ -9,6 +9,7 @@ import {
   SessionProvider,
   StartAudio,
   useAgent,
+  useDataChannel,
   useSession,
   useSessionContext,
   useSessionMessages,
@@ -37,6 +38,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import {
+  lessonDetailQueryKey,
   lessonQueueQueryKey,
   useCompleteLessonMutation,
   useLessonDetailQuery,
@@ -50,6 +52,14 @@ import type { LessonDetailDto, LessonMessageDto, LessonTaskDto, LessonVocabulary
 
 const REPORT_POLL_LIMIT = 20;
 const TRANSCRIPT_BOTTOM_THRESHOLD = 48;
+const LESSON_PROGRESS_TOPIC = 'lesson-progress';
+
+interface LessonProgressEvent {
+  type: 'lesson.task.completed';
+  lesson_id: number;
+  task_id: number;
+  completed: boolean;
+}
 
 function formatConnectionState(state: ConnectionState) {
   return state.replace(/_/g, ' ');
@@ -61,6 +71,23 @@ function formatLessonDuration(seconds: number) {
 
 function formatTaskType(taskType: string) {
   return taskType.replace(/_/g, ' ');
+}
+
+function parseLessonProgressEvent(payload: Uint8Array): LessonProgressEvent | null {
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(payload)) as Partial<LessonProgressEvent>;
+    if (
+      parsed.type === 'lesson.task.completed' &&
+      typeof parsed.lesson_id === 'number' &&
+      typeof parsed.task_id === 'number' &&
+      parsed.completed === true
+    ) {
+      return parsed as LessonProgressEvent;
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 function messageText(message: { message?: string }) {
@@ -115,6 +142,44 @@ function TaskList({ tasks }: { tasks: LessonTaskDto[] }) {
         );
       })}
     </div>
+  );
+}
+
+function CurrentTaskPanel({ tasks }: { tasks: LessonTaskDto[] }) {
+  const completedTasks = tasks.filter((task) => task.completed).length;
+  const currentTask = tasks.find((task) => !task.completed) ?? null;
+
+  if (tasks.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="rounded-xl border border-border bg-card p-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-2">
+          <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+            <ListChecks className="h-4 w-4" />
+            Current task
+          </div>
+          {currentTask ? (
+            <>
+              <h2 className="text-lg font-semibold leading-6">{currentTask.title}</h2>
+              {currentTask.description ? (
+                <p className="max-w-2xl text-sm leading-6 text-muted-foreground">{currentTask.description}</p>
+              ) : null}
+            </>
+          ) : (
+            <h2 className="text-lg font-semibold leading-6">All lesson tasks are complete</h2>
+          )}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {currentTask ? <Badge variant="secondary">{formatTaskType(currentTask.task_type)}</Badge> : null}
+          <Badge variant={currentTask ? 'outline' : 'default'}>
+            {completedTasks}/{tasks.length} complete
+          </Badge>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -261,6 +326,16 @@ function VoiceSessionContent({ lessonId }: { lessonId: number }) {
   const isStarting = session.connectionState === ConnectionState.Connecting;
   const isConnected = session.isConnected;
   const detail = lessonDetailQuery.data;
+  const handleLessonProgressMessage = useCallback(
+    (message: { payload: Uint8Array }) => {
+      const event = parseLessonProgressEvent(message.payload);
+      if (event?.lesson_id !== lessonId) {
+        return;
+      }
+      void queryClient.invalidateQueries({ queryKey: lessonDetailQueryKey(lessonId) });
+    },
+    [lessonId, queryClient],
+  );
   const transcriptMessages = useMemo<TranscriptItem[]>(() => {
     if (messages.length > 0) {
       return messages.map((message) => ({
@@ -271,6 +346,8 @@ function VoiceSessionContent({ lessonId }: { lessonId: number }) {
     }
     return (detail?.messages ?? []).map(persistedMessageToTranscriptItem);
   }, [detail?.messages, messages]);
+
+  useDataChannel(LESSON_PROGRESS_TOPIC, handleLessonProgressMessage);
 
   useEffect(() => {
     const handleMediaError = (error: Error) => {
@@ -477,6 +554,8 @@ function VoiceSessionContent({ lessonId }: { lessonId: number }) {
           </AlertDescription>
         </Alert>
       ) : null}
+
+      {detail ? <CurrentTaskPanel tasks={detail.tasks} /> : null}
 
       <div className={showEndingState ? 'grid gap-6' : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]'}>
         {showEndingState ? null : (
