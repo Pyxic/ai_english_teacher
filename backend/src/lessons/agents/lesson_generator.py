@@ -7,6 +7,7 @@ from typing import Any
 from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.output_parsers import JsonOutputParser
+from langchain_core.runnables import Runnable
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
@@ -35,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 LESSON_BATCH_SIZE = 3
 LessonGraph = CompiledStateGraph[LessonPipelineState, None, LessonPipelineState, LessonPipelineState]
-ChatModelFactory = Callable[[], BaseChatModel]
+ChatRunnableFactory = Callable[[], Runnable[Any, Any]]
 
 
 def _required_secret(value: str | None, *, provider: LessonWorkflowLLMProvider) -> SecretStr:
@@ -104,46 +105,90 @@ def _build_lesson_workflow_llm(
     temperature: float,
 ) -> BaseChatModel:
     """Create an LLM for background lesson workflows."""
+    timeout = settings.lesson_workflow_llm_timeout
+    max_retries = settings.lesson_workflow_llm_max_retries
     if provider == LessonWorkflowLLMProvider.ANTHROPIC:
         return ChatAnthropic(
             model_name=model,
             temperature=temperature,
-            timeout=None,
+            timeout=timeout,
+            max_retries=max_retries,
             stop=None,
             api_key=_required_secret(settings.anthropic_api_key, provider=provider),
         )
     if provider == LessonWorkflowLLMProvider.GOOGLE:
-        return ChatGoogleGenerativeAI(model=model, temperature=temperature, api_key=settings.gemini_api_key)
+        return ChatGoogleGenerativeAI(
+            model=model,
+            temperature=temperature,
+            api_key=settings.gemini_api_key,
+            timeout=timeout,
+            max_retries=max_retries,
+        )
     if provider == LessonWorkflowLLMProvider.OPENAI:
         api_key = SecretStr(settings.openai_api_key) if settings.openai_api_key is not None else None
-        return ChatOpenAI(model=model, temperature=temperature, api_key=api_key)
+        return ChatOpenAI(
+            model=model,
+            temperature=temperature,
+            api_key=api_key,
+            timeout=timeout,
+            max_retries=max_retries,
+        )
     raise ValueError(f"Unsupported lesson workflow LLM provider: {provider}")
 
 
-def get_llm_strict() -> BaseChatModel:
+def _build_lesson_workflow_llm_with_fallback(
+    *,
+    provider: LessonWorkflowLLMProvider,
+    model: str,
+    temperature: float,
+    fallback_provider: LessonWorkflowLLMProvider | None,
+    fallback_model: str | None,
+) -> Runnable[Any, Any]:
+    """Create a lesson workflow LLM and attach an optional fallback model."""
+    if fallback_provider is None and fallback_model is None:
+        return _build_lesson_workflow_llm(provider=provider, model=model, temperature=temperature)
+    if fallback_provider is None or fallback_model is None:
+        raise ValueError("Both fallback provider and fallback model must be configured together")
+
+    primary = _build_lesson_workflow_llm(provider=provider, model=model, temperature=temperature)
+    fallback = _build_lesson_workflow_llm(
+        provider=fallback_provider,
+        model=fallback_model,
+        temperature=temperature,
+    )
+    return primary.with_fallbacks([fallback])
+
+
+def get_llm_strict() -> Runnable[Any, Any]:
     """Create strict lesson generation LLM client."""
-    return _build_lesson_workflow_llm(
+    return _build_lesson_workflow_llm_with_fallback(
         provider=settings.lesson_generation_llm_provider,
         model=settings.lesson_generation_strict_model,
         temperature=settings.lesson_generation_strict_temperature,
+        fallback_provider=settings.lesson_generation_strict_fallback_llm_provider,
+        fallback_model=settings.lesson_generation_strict_fallback_model,
     )
 
 
-def get_llm() -> BaseChatModel:
+def get_llm() -> Runnable[Any, Any]:
     """Create default creative lesson generation LLM client."""
-    return _build_lesson_workflow_llm(
+    return _build_lesson_workflow_llm_with_fallback(
         provider=settings.lesson_generation_llm_provider,
         model=settings.lesson_generation_creative_model,
         temperature=settings.lesson_generation_creative_temperature,
+        fallback_provider=settings.lesson_generation_creative_fallback_llm_provider,
+        fallback_model=settings.lesson_generation_creative_fallback_model,
     )
 
 
-def get_report_llm() -> BaseChatModel:
+def get_report_llm() -> Runnable[Any, Any]:
     """Create lesson report analysis LLM client."""
-    return _build_lesson_workflow_llm(
+    return _build_lesson_workflow_llm_with_fallback(
         provider=settings.lesson_report_llm_provider,
         model=settings.lesson_report_llm_model,
         temperature=settings.lesson_report_llm_temperature,
+        fallback_provider=settings.lesson_report_fallback_llm_provider,
+        fallback_model=settings.lesson_report_fallback_llm_model,
     )
 
 
@@ -190,8 +235,8 @@ class LessonGenerationPipeline:
         self,
         *,
         lesson_batch_size: int = LESSON_BATCH_SIZE,
-        strict_llm_factory: ChatModelFactory = get_llm_strict,
-        creative_llm_factory: ChatModelFactory = get_llm,
+        strict_llm_factory: ChatRunnableFactory = get_llm_strict,
+        creative_llm_factory: ChatRunnableFactory = get_llm,
     ) -> None:
         if lesson_batch_size <= 0:
             raise ValueError("lesson_batch_size must be positive")

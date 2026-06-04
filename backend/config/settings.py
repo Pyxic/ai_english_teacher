@@ -50,6 +50,7 @@ class RealtimeLLMProvider(enum.StrEnum):
     """Supported realtime cascade LLM providers."""
 
     GOOGLE = "google"
+    OPENAI = "openai"
 
 
 class Settings(BaseSettings):
@@ -118,9 +119,17 @@ class Settings(BaseSettings):
     lesson_generation_creative_model: str = "gemini-3.5-flash"
     lesson_generation_strict_temperature: float = 0.3
     lesson_generation_creative_temperature: float = 0.8
+    lesson_generation_strict_fallback_llm_provider: LessonWorkflowLLMProvider | None = None
+    lesson_generation_strict_fallback_model: str | None = None
+    lesson_generation_creative_fallback_llm_provider: LessonWorkflowLLMProvider | None = None
+    lesson_generation_creative_fallback_model: str | None = None
     lesson_report_llm_provider: LessonWorkflowLLMProvider = LessonWorkflowLLMProvider.GOOGLE
     lesson_report_llm_model: str = "gemini-3.5-flash"
     lesson_report_llm_temperature: float = 0.3
+    lesson_report_fallback_llm_provider: LessonWorkflowLLMProvider | None = None
+    lesson_report_fallback_llm_model: str | None = None
+    lesson_workflow_llm_timeout: float = 60.0
+    lesson_workflow_llm_max_retries: int = 2
 
     # Realtime agent cascade pipeline
     realtime_voice_pipeline_mode: RealtimeVoicePipelineMode = RealtimeVoicePipelineMode.CASCADE
@@ -128,6 +137,11 @@ class Settings(BaseSettings):
     realtime_stt_model: str = "whisper-large-v3-turbo"
     realtime_llm_provider: RealtimeLLMProvider = RealtimeLLMProvider.GOOGLE
     realtime_llm_model: str = "gemini-2.5-flash"
+    realtime_llm_fallback_provider: RealtimeLLMProvider | None = None
+    realtime_llm_fallback_model: str | None = None
+    realtime_llm_timeout: float = 10.0
+    realtime_llm_max_retries: int = 2
+    realtime_llm_retry_interval: float = 2.0
     realtime_language: str = "en"
     realtime_tts_cloud_model: str = "xai/tts-1"
     realtime_tts_voice: str = "ara"

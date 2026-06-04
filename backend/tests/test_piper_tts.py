@@ -11,7 +11,7 @@ from _pytest.monkeypatch import MonkeyPatch
 from livekit.agents import APIConnectionError
 from pydantic import ValidationError
 
-from config.settings import RealtimeVoicePipelineMode, Settings, TTSProvider
+from config.settings import RealtimeLLMProvider, RealtimeVoicePipelineMode, Settings, TTSProvider
 from src.lessons.realtime_agents import session_factory
 from src.lessons.realtime_agents.piper_tts import (
     PiperTTS,
@@ -260,7 +260,7 @@ def test_build_tts_provider_uses_piper_when_selected(monkeypatch: MonkeyPatch, t
 
 
 def test_build_agent_session_uses_configured_tts(monkeypatch: MonkeyPatch) -> None:
-    created = {}
+    created: dict[str, Any] = {}
     fake_tts = object()
 
     class FakeAgentSession:
@@ -304,3 +304,58 @@ def test_build_agent_session_uses_configured_tts(monkeypatch: MonkeyPatch) -> No
     assert created["tts"] is fake_tts
     assert created["vad"] == "vad"
     assert created["turn_detection"] == "turn-detector"
+    conn_options = cast(Any, created["conn_options"])
+    assert conn_options.llm_conn_options.timeout == 10.0
+    assert conn_options.llm_conn_options.max_retry == 2
+    assert conn_options.llm_conn_options.retry_interval == 2.0
+
+
+def test_build_realtime_llm_provider_supports_optional_same_provider_fallback(monkeypatch: MonkeyPatch) -> None:
+    llm_calls: list[dict[str, object]] = []
+    adapter_calls: list[dict[str, Any]] = []
+
+    monkeypatch.setattr(
+        session_factory.openai.responses,
+        "LLM",
+        lambda **kwargs: ("openai-llm", kwargs),
+    )
+
+    class FakeFallbackAdapter:
+        def __init__(self, llms: list[object], **kwargs: object) -> None:
+            adapter_calls.append({"llms": llms, **kwargs})
+
+    monkeypatch.setattr(session_factory.llm, "FallbackAdapter", FakeFallbackAdapter)
+
+    provider = session_factory.build_realtime_llm_provider(
+        make_settings(
+            realtime_llm_provider=RealtimeLLMProvider.OPENAI,
+            realtime_llm_model="gpt-5.5",
+            realtime_llm_fallback_provider=RealtimeLLMProvider.OPENAI,
+            realtime_llm_fallback_model="gpt-4o",
+            realtime_llm_timeout=7.0,
+            realtime_llm_max_retries=1,
+            realtime_llm_retry_interval=0.25,
+            openai_api_key="openai-key",
+        )
+    )
+
+    llm_calls.extend(item[1] for item in cast(list[tuple[str, dict[str, object]]], adapter_calls[0]["llms"]))
+
+    assert isinstance(provider, FakeFallbackAdapter)
+    assert llm_calls == [
+        {"model": "gpt-5.5", "api_key": "openai-key"},
+        {"model": "gpt-4o", "api_key": "openai-key"},
+    ]
+    assert adapter_calls[0]["attempt_timeout"] == 7.0
+    assert adapter_calls[0]["max_retry_per_llm"] == 1
+    assert adapter_calls[0]["retry_interval"] == 0.25
+
+
+def test_build_realtime_llm_provider_requires_complete_fallback_config() -> None:
+    with pytest.raises(ValueError, match="fallback provider and fallback model"):
+        session_factory.build_realtime_llm_provider(
+            make_settings(
+                realtime_llm_fallback_provider=RealtimeLLMProvider.OPENAI,
+                realtime_llm_fallback_model=None,
+            )
+        )
