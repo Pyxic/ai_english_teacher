@@ -27,8 +27,7 @@ describe('NavBar', () => {
     expect(html).toContain('Learning plan');
     expect(html).toContain('Vocabulary');
     expect(html).toContain('Michael Kalita');
-    expect(html).toContain('Profile settings');
-    expect(html).toContain('Log out');
+    expect(html).toContain('aria-haspopup="menu"');
     expect(html).not.toContain('>Dashboard<');
     expect(html).not.toContain('>Profile<');
   });
