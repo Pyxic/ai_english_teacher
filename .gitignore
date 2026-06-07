@@ -4,6 +4,7 @@
 .codex/
 .windsurf/
 backend/.windsurf/
+.superpowers/
 
 # Environment and local secrets
 .env
