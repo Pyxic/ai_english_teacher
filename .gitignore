@@ -3,9 +3,10 @@
 .vscode/
 .codex/
 .windsurf/
+.devin/
 backend/.windsurf/
 .superpowers/
-
+docs/superpowers/
 # Environment and local secrets
 .env
 .env.*

@@ -5,10 +5,11 @@ import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 import { routePaths } from '@/routes/paths';
 
+import { ProfileMenu } from './ProfileMenu';
+
 const links = [
-  { to: routePaths.dashboard, label: 'Dashboard', end: true },
+  { to: routePaths.dashboard, label: 'Learning plan', end: true },
   { to: routePaths.vocabulary, label: 'Vocabulary', end: true },
-  { to: routePaths.profile, label: 'Profile', end: true },
 ];
 
 export function NavBar() {
@@ -31,9 +32,11 @@ export function NavBar() {
           </NavLink>
         ))
         : null}
-      <button className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'justify-start')} onClick={() => void logout()} type="button">
-        Logout
-      </button>
+      <ProfileMenu
+        firstName={user?.first_name}
+        lastName={user?.last_name}
+        onLogout={() => void logout()}
+      />
     </nav>
   );
 }

@@ -7,6 +7,14 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/Dialog';
 import { Label } from '@/components/ui/Label';
 import { Loader } from '@/components/ui/Loader';
 import { Separator } from '@/components/ui/Separator';
@@ -27,63 +35,15 @@ import {
   weakAreaOptions,
 } from '@/pages/onboarding/options';
 import { getProfile, updateProfile } from '@/services/users.service';
-import type {
-  GoalValue,
-  InterestValue,
-  KnownGrammarValue,
-  LessonDurationValue,
-  LevelConfidenceValue,
-  LevelValue,
-  NativeLanguageValue,
-  StudyFrequencyValue,
-  WeakAreaValue,
-} from '@/types/onboarding';
-import type { ProfileDto, ProfileUpdatePayload } from '@/types/profile';
+import {
+  isProfileFormDirty,
+  type ProfileFormState,
+  toProfileFormState,
+  toProfileUpdatePayload,
+} from '@/pages/profile/profileForm';
+import { useUnsavedProfileGuard } from '@/pages/profile/useUnsavedProfileGuard';
 
 const profileQueryKey = ['profile'] as const;
-
-interface ProfileFormState {
-  goal: GoalValue;
-  study_frequency: StudyFrequencyValue;
-  lesson_duration: LessonDurationValue;
-  native_language: NativeLanguageValue;
-  level: LevelValue;
-  level_confidence: LevelConfidenceValue;
-  interests: InterestValue[];
-  weak_areas: WeakAreaValue[];
-  known_grammar: KnownGrammarValue[];
-  notes: string;
-}
-
-function toFormState(profile: ProfileDto): ProfileFormState {
-  return {
-    goal: profile.goal,
-    study_frequency: profile.study_frequency,
-    lesson_duration: profile.lesson_duration,
-    native_language: profile.native_language,
-    level: profile.level,
-    level_confidence: profile.level_confidence,
-    interests: profile.interests,
-    weak_areas: profile.weak_areas,
-    known_grammar: profile.known_grammar,
-    notes: profile.notes ?? '',
-  };
-}
-
-function toPayload(form: ProfileFormState): ProfileUpdatePayload {
-  return {
-    goal: form.goal,
-    study_frequency: form.study_frequency,
-    lesson_duration: form.lesson_duration,
-    native_language: form.native_language,
-    level: form.level,
-    level_confidence: form.level_confidence,
-    interests: form.interests,
-    weak_areas: form.weak_areas,
-    known_grammar: form.known_grammar,
-    notes: form.notes.trim() ? form.notes.trim() : null,
-  };
-}
 
 function toggle<T>(list: T[], value: T, max?: number): T[] {
   if (list.includes(value)) {
@@ -104,6 +64,7 @@ export function ProfilePage() {
 
   const queryClient = useQueryClient();
   const [form, setForm] = useState<ProfileFormState | null>(null);
+  const [savedForm, setSavedForm] = useState<ProfileFormState | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
@@ -114,7 +75,9 @@ export function ProfilePage() {
 
   useEffect(() => {
     if (profileQuery.data) {
-      setForm(toFormState(profileQuery.data));
+      const nextForm = toProfileFormState(profileQuery.data);
+      setForm(nextForm);
+      setSavedForm(nextForm);
       setSaveError(null);
     }
   }, [profileQuery.data]);
@@ -122,8 +85,10 @@ export function ProfilePage() {
   const saveMutation = useMutation({
     mutationFn: updateProfile,
     onSuccess: (profile) => {
+      const nextForm = toProfileFormState(profile);
       queryClient.setQueryData(profileQueryKey, profile);
-      setForm(toFormState(profile));
+      setForm(nextForm);
+      setSavedForm(nextForm);
       setSaveError(null);
       setSavedMessage('Profile saved.');
     },
@@ -147,8 +112,11 @@ export function ProfilePage() {
     }
     setSaveError(null);
     setSavedMessage(null);
-    saveMutation.mutate(toPayload(form));
+    saveMutation.mutate(toProfileUpdatePayload(form));
   };
+
+  const isDirty = Boolean(form && savedForm && isProfileFormDirty(form, savedForm));
+  const navigationBlocker = useUnsavedProfileGuard(isDirty);
 
   if (profileQuery.isLoading || !form) {
     return (
@@ -176,6 +144,46 @@ export function ProfilePage() {
 
   return (
     <div className="space-y-8 pb-28">
+      <Dialog
+        open={navigationBlocker.state === 'blocked'}
+        onOpenChange={(open) => {
+          if (!open && navigationBlocker.state === 'blocked') {
+            navigationBlocker.reset();
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Leave without saving?</DialogTitle>
+            <DialogDescription>Your profile changes will be lost if you leave this page.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              onClick={() => {
+                if (navigationBlocker.state === 'blocked') {
+                  navigationBlocker.reset();
+                }
+              }}
+              type="button"
+              variant="secondary"
+            >
+              Keep editing
+            </Button>
+            <Button
+              onClick={() => {
+                if (navigationBlocker.state === 'blocked') {
+                  navigationBlocker.proceed();
+                }
+              }}
+              type="button"
+              variant="destructive"
+            >
+              Leave without saving
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <section className="rounded-xl border border-border bg-card p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="space-y-3">

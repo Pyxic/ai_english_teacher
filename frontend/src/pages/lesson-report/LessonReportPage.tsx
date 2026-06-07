@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { useLessonDetailQuery, useLessonReportQuery } from '@/hooks/useLessonGeneration';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { LessonReportCards } from '@/pages/lesson-report/LessonReportCards';
 import { routePaths } from '@/routes/paths';
 import type { LessonMessageDto, LessonTaskDto, LessonVocabularyDto } from '@/types/lessons';
 
@@ -187,9 +188,7 @@ export function LessonReportPage() {
               </AlertDescription>
             </Alert>
           ) : reportStatus === 'analyzed' && reportContent ? (
-            <div className="whitespace-pre-wrap rounded-lg border border-border bg-muted/30 p-4 text-sm leading-6">
-              {reportContent}
-            </div>
+            <LessonReportCards report={reportContent} tasks={detail?.tasks ?? []} />
           ) : (
             <div className="rounded-lg border border-border bg-muted/30 p-4 text-sm leading-6 text-muted-foreground">
               Preparing your report...
