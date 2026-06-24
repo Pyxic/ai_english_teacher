@@ -46,11 +46,22 @@ export interface LessonVoiceSessionDto {
   agent_name: string;
 }
 
+export interface LessonActiveTimingDto {
+  active_duration_seconds: number;
+  active_elapsed_seconds: number;
+  active_started_at?: string | null;
+  active_last_seen_at?: string | null;
+}
+
 export interface LessonCompletionDto {
   lesson_id: number;
   status: LessonStatus;
   report?: string | null;
   finished_at?: string | null;
+  active_duration_seconds: number;
+  active_elapsed_seconds: number;
+  active_started_at?: string | null;
+  active_last_seen_at?: string | null;
 }
 
 export interface LessonTaskDto {
@@ -91,6 +102,10 @@ export interface LessonDetailDto {
   status: LessonStatus;
   started_at?: string | null;
   finished_at?: string | null;
+  active_duration_seconds: number;
+  active_elapsed_seconds: number;
+  active_started_at?: string | null;
+  active_last_seen_at?: string | null;
   report?: string | null;
   tasks: LessonTaskDto[];
   vocabulary: LessonVocabularyDto[];

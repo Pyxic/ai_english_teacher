@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.infrastructure.database.session import get_standalone_db_session
 from src.lessons.enums import LessonStatusEnum
 from src.lessons.models import LessonModel
+from src.lessons.services.active_timer import LessonActiveTimer
 from src.lessons.services.generation import LessonGenerationService, run_lesson_generation_job
 from src.lessons.tasks import analyze_lesson_report_task
 from src.lessons.uow import SqlAlchemyLessonUnitOfWork
@@ -26,6 +27,10 @@ class LessonCompletionResult:
     status: LessonStatusEnum
     report: str | None
     finished_at: datetime | None
+    active_duration_seconds: int
+    active_elapsed_seconds: int
+    active_started_at: datetime | None
+    active_last_seen_at: datetime | None
     newly_finished: bool = False
 
 
@@ -75,10 +80,14 @@ class LessonCompletionService:
                 logger.info("Lesson %s already completed for user %s", self._lesson_id, self._user_id)
                 return self._to_result(lesson)
 
+            now = datetime.now()
+            timer = LessonActiveTimer()
+            timer.read_state(lesson, now=now)
+            timer.close_current_segment(lesson, now=now)
             updated_lesson = await lesson_uow.lessons.update(
                 self._lesson_id,
                 status=LessonStatusEnum.finished,
-                finished_at=datetime.now(),
+                finished_at=now,
                 report=None,
             )
             if updated_lesson is None:
@@ -104,11 +113,25 @@ class LessonCompletionService:
             return self._to_result(lesson)
 
     def _to_result(self, lesson: LessonModel, *, newly_finished: bool = False) -> LessonCompletionResult:
+        active_duration_seconds = int(lesson.active_duration_seconds or 0)
+        active_elapsed_seconds = active_duration_seconds
+        active_started_at = lesson.active_started_at
+        if lesson.status in (LessonStatusEnum.finished, LessonStatusEnum.analyzed):
+            active_started_at = None
+        else:
+            state = LessonActiveTimer().read_state(lesson, now=datetime.now())
+            active_duration_seconds = state.active_duration_seconds
+            active_elapsed_seconds = state.active_elapsed_seconds
+            active_started_at = state.active_started_at
         return LessonCompletionResult(
             lesson_id=lesson.id,
             status=lesson.status,
             report=lesson.report,
             finished_at=lesson.finished_at,
+            active_duration_seconds=active_duration_seconds,
+            active_elapsed_seconds=active_elapsed_seconds,
+            active_started_at=active_started_at,
+            active_last_seen_at=lesson.active_last_seen_at,
             newly_finished=newly_finished,
         )
 

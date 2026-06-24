@@ -47,12 +47,16 @@ import {
 } from '@/hooks/useLessonGeneration';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { routePaths } from '@/routes/paths';
-import { createLessonVoiceSession } from '@/services/lessons.service';
+import { createLessonVoiceSession, heartbeatLessonActiveTimer, pauseLessonActiveTimer } from '@/services/lessons.service';
 import type { LessonDetailDto, LessonMessageDto, LessonTaskDto, LessonVocabularyDto } from '@/types/lessons';
+
+import { LessonStopwatch } from './lessonStopwatch';
+import { computeActiveElapsedSeconds } from './lessonStopwatchUtils';
 
 const REPORT_POLL_LIMIT = 20;
 const TRANSCRIPT_BOTTOM_THRESHOLD = 48;
 const LESSON_PROGRESS_TOPIC = 'lesson-progress';
+const ACTIVE_TIMER_HEARTBEAT_MS = 10_000;
 
 interface LessonProgressEvent {
   type: 'lesson.task.completed';
@@ -305,15 +309,23 @@ function VoiceSessionContent({ lessonId }: { lessonId: number }) {
   const [isEnding, setIsEnding] = useState(false);
   const [, setReportPollAttempts] = useState(0);
   const [reportTimedOut, setReportTimedOut] = useState(false);
+  const [clockNowMs, setClockNowMs] = useState(() => Date.now());
+  const [stopwatchBase, setStopwatchBase] = useState(() => ({
+    elapsedSeconds: 0,
+    timestampMs: Date.now(),
+  }));
   const lessonCompletionHandledRef = useRef(false);
+  const wasConnectedRef = useRef(false);
   const completeLessonMutation = useCompleteLessonMutation();
   const lessonDetailQuery = useLessonDetailQuery(lessonId);
   const lessonQueueQuery = useLessonQueueQuery({
     refetchInterval: hasStarted && !isEnding ? 3_000 : false,
   });
   const lesson = lessonQueueQuery.data?.lessons.find((item) => item.id === lessonId);
+  const detail = lessonDetailQuery.data;
   const lessonFinished = lesson?.status === 'finished' || lesson?.status === 'analyzed';
-  const showEndingState = isEnding || lessonFinished;
+  const detailFinished = detail?.status === 'finished' || detail?.status === 'analyzed';
+  const showEndingState = isEnding || lessonFinished || detailFinished;
   const reportQuery = useLessonReportQuery(lessonId, {
     enabled: showEndingState,
     refetchInterval: (query) => {
@@ -325,7 +337,13 @@ function VoiceSessionContent({ lessonId }: { lessonId: number }) {
   });
   const isStarting = session.connectionState === ConnectionState.Connecting;
   const isConnected = session.isConnected;
-  const detail = lessonDetailQuery.data;
+  const stopwatchIsTicking = isConnected && !showEndingState;
+  const stopwatchElapsedSeconds = computeActiveElapsedSeconds({
+    baseElapsedSeconds: stopwatchBase.elapsedSeconds,
+    baseTimestampMs: stopwatchBase.timestampMs,
+    nowMs: clockNowMs,
+    isTicking: stopwatchIsTicking,
+  });
   const handleLessonProgressMessage = useCallback(
     (message: { payload: Uint8Array }) => {
       const event = parseLessonProgressEvent(message.payload);
@@ -348,6 +366,68 @@ function VoiceSessionContent({ lessonId }: { lessonId: number }) {
   }, [detail?.messages, messages]);
 
   useDataChannel(LESSON_PROGRESS_TOPIC, handleLessonProgressMessage);
+
+  useEffect(() => {
+    if (!detail) {
+      return;
+    }
+    setStopwatchBase({
+      elapsedSeconds: detail.active_elapsed_seconds,
+      timestampMs: Date.now(),
+    });
+    setClockNowMs(Date.now());
+  }, [detail?.active_elapsed_seconds, detail]);
+
+  useEffect(() => {
+    if (!stopwatchIsTicking) {
+      return;
+    }
+    const interval = window.setInterval(() => {
+      setClockNowMs(Date.now());
+    }, 1_000);
+    return () => window.clearInterval(interval);
+  }, [stopwatchIsTicking]);
+
+  useEffect(() => {
+    if (!isConnected || showEndingState) {
+      return;
+    }
+    const sendHeartbeat = async () => {
+      try {
+        const timing = await heartbeatLessonActiveTimer(lessonId);
+        setStopwatchBase({
+          elapsedSeconds: timing.active_elapsed_seconds,
+          timestampMs: Date.now(),
+        });
+        setClockNowMs(Date.now());
+      } catch {
+        // The visible connection state and existing error handling cover session failures.
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      void sendHeartbeat();
+    }, ACTIVE_TIMER_HEARTBEAT_MS);
+    void sendHeartbeat();
+    return () => window.clearInterval(interval);
+  }, [isConnected, lessonId, showEndingState]);
+
+  useEffect(() => {
+    const wasConnected = wasConnectedRef.current;
+    wasConnectedRef.current = isConnected;
+    if (!wasConnected || isConnected || showEndingState || isEnding) {
+      return;
+    }
+    void pauseLessonActiveTimer(lessonId)
+      .then((timing) => {
+        setStopwatchBase({
+          elapsedSeconds: timing.active_elapsed_seconds,
+          timestampMs: Date.now(),
+        });
+        setClockNowMs(Date.now());
+      })
+      .catch(() => undefined);
+  }, [isConnected, isEnding, lessonId, showEndingState]);
 
   useEffect(() => {
     const handleMediaError = (error: Error) => {
@@ -471,6 +551,13 @@ function VoiceSessionContent({ lessonId }: { lessonId: number }) {
             <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
               Agent: {agent.name ?? 'english-teacher'} · State: {agent.state}
             </p>
+            {detail ? (
+              <LessonStopwatch
+                elapsedSeconds={stopwatchElapsedSeconds}
+                isFinal={showEndingState}
+                plannedSeconds={detail.duration}
+              />
+            ) : null}
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

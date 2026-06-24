@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from config import settings
 from src.infrastructure.database.session import get_db_session
 from src.lessons.services import (
+    LessonActiveTimerWorkflow,
     LessonCompletionWorkflow,
     LessonDetailService,
     LessonGenerationService,
@@ -54,6 +55,13 @@ def get_lesson_completion_workflow(
 ) -> LessonCompletionWorkflow:
     """FastAPI dependency provider for lesson completion workflow."""
     return LessonCompletionWorkflow(session=session)
+
+
+def get_lesson_active_timer_workflow(
+    uow: LessonUnitOfWork = Depends(get_lesson_uow),
+) -> LessonActiveTimerWorkflow:
+    """FastAPI dependency provider for active lesson timer workflow."""
+    return LessonActiveTimerWorkflow(uow=uow)
 
 
 def get_lesson_voice_session_service(

@@ -3,12 +3,14 @@ from fastapi import APIRouter, BackgroundTasks, Depends, status
 from src.auth.dependencies import get_current_user
 from src.common.errors import NotFoundException
 from src.lessons.dependencies import (
+    get_lesson_active_timer_workflow,
     get_lesson_completion_workflow,
     get_lesson_detail_service,
     get_lesson_generation_service,
     get_lesson_voice_session_service,
 )
 from src.lessons.schemas import (
+    LessonActiveTimingDTO,
     LessonCompletionDTO,
     LessonDetailDTO,
     LessonGenerationJobDTO,
@@ -16,6 +18,7 @@ from src.lessons.schemas import (
     LessonVoiceSessionDTO,
 )
 from src.lessons.services import (
+    LessonActiveTimerWorkflow,
     LessonCompletionWorkflow,
     LessonDetailService,
     LessonGenerationService,
@@ -96,6 +99,32 @@ async def get_lesson_report(
     try:
         return await completion_workflow.get_report_state(user_id=user.id, lesson_id=lesson_id)
     except ValueError as exc:
+        raise NotFoundException(message="Lesson not found.") from exc
+
+
+@router.post("/{lesson_id}/active-timer/heartbeat", response_model=LessonActiveTimingDTO)
+async def heartbeat_lesson_active_timer(
+    lesson_id: int,
+    user: UserModel = Depends(get_current_user),
+    active_timer_workflow: LessonActiveTimerWorkflow = Depends(get_lesson_active_timer_workflow),
+) -> LessonActiveTimingDTO:
+    """Refresh active lesson timing for an owned voice lesson."""
+    try:
+        return await active_timer_workflow.heartbeat(user_id=user.id, lesson_id=lesson_id)
+    except (LessonVoiceSessionNotFoundError, LessonVoiceSessionUnavailableError) as exc:
+        raise NotFoundException(message="Lesson not found.") from exc
+
+
+@router.post("/{lesson_id}/active-timer/pause", response_model=LessonActiveTimingDTO)
+async def pause_lesson_active_timer(
+    lesson_id: int,
+    user: UserModel = Depends(get_current_user),
+    active_timer_workflow: LessonActiveTimerWorkflow = Depends(get_lesson_active_timer_workflow),
+) -> LessonActiveTimingDTO:
+    """Close active lesson timing for a clean voice-session disconnect."""
+    try:
+        return await active_timer_workflow.pause(user_id=user.id, lesson_id=lesson_id)
+    except (LessonVoiceSessionNotFoundError, LessonVoiceSessionUnavailableError) as exc:
         raise NotFoundException(message="Lesson not found.") from exc
 
 

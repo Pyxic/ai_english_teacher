@@ -57,6 +57,15 @@ class LessonVoiceSessionDTO(ApiSchema):
     agent_name: str
 
 
+class LessonActiveTimingDTO(ApiSchema):
+    """Server-owned active lesson timing state."""
+
+    active_duration_seconds: int
+    active_elapsed_seconds: int
+    active_started_at: datetime | None = None
+    active_last_seen_at: datetime | None = None
+
+
 class LessonCompletionDTO(ApiSchema):
     """Current lesson completion and report readiness state."""
 
@@ -64,6 +73,10 @@ class LessonCompletionDTO(ApiSchema):
     status: LessonStatusEnum
     report: str | None = None
     finished_at: datetime | None = None
+    active_duration_seconds: int
+    active_elapsed_seconds: int
+    active_started_at: datetime | None = None
+    active_last_seen_at: datetime | None = None
 
 
 class LessonTaskDTO(ApiSchema):
@@ -112,6 +125,10 @@ class LessonDetailDTO(ApiSchema):
     status: LessonStatusEnum
     started_at: datetime | None = None
     finished_at: datetime | None = None
+    active_duration_seconds: int
+    active_elapsed_seconds: int
+    active_started_at: datetime | None = None
+    active_last_seen_at: datetime | None = None
     report: str | None = None
     tasks: list[LessonTaskDTO]
     vocabulary: list[LessonVocabularyDTO]

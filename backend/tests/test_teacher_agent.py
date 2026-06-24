@@ -41,6 +41,15 @@ from src.users.models import StudentProfileModel, UserModel
 T = TypeVar("T")
 
 
+def _freeze_datetime_now(monkeypatch: pytest.MonkeyPatch, target: str, frozen_now: datetime) -> None:
+    class FrozenDatetime:
+        @staticmethod
+        def now() -> datetime:
+            return frozen_now
+
+    monkeypatch.setattr(target, FrozenDatetime)
+
+
 def call_tool(method: object) -> Callable[..., Awaitable[T]]:
     return cast(Callable[..., Awaitable[T]], method)
 
@@ -340,6 +349,9 @@ async def lesson_data(_engine: AsyncEngine):
             level=LevelEnum.b1,
             started_at=datetime(2026, 5, 18, 10, 0, 0),
             duration=1800,
+            active_duration_seconds=15,
+            active_started_at=datetime(2026, 5, 18, 10, 0, 0),
+            active_last_seen_at=datetime(2026, 5, 18, 10, 1, 30),
             status=LessonStatusEnum.in_progress,
         )
         dbsession.add(lesson)
@@ -561,7 +573,9 @@ async def test_finish_lesson_is_idempotent(
     lesson_data: tuple[int, int, int, int],
     make_db_persistence: Callable[[int, int], TeacherPersistenceService],
     fetch_from_db: Callable[[type[Any], int], Awaitable[Any]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _freeze_datetime_now(monkeypatch, "src.lessons.services.completion.datetime", datetime(2026, 5, 18, 10, 2, 0))
     user_id, profile_id, lesson_id, _ = lesson_data
     agent = EnglishTeacherAgent(
         lesson_context={"level": "b1"},
@@ -577,6 +591,8 @@ async def test_finish_lesson_is_idempotent(
     lesson = await fetch_from_db(LessonModel, lesson_id)
     assert lesson.status == LessonStatusEnum.finished
     assert lesson.report is None
+    assert lesson.active_duration_seconds == 135
+    assert lesson.active_started_at is None
     assert profile.lessons_completed == 4
 
 

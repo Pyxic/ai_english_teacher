@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiClient } from '@/services/api/client';
-import { completeLesson, createLessonVoiceSession, getLessonDetail, getLessonReport } from '@/services/lessons.service';
-import type { LessonCompletionDto, LessonDetailDto, LessonVoiceSessionDto } from '@/types/lessons';
+import {
+  completeLesson,
+  createLessonVoiceSession,
+  getLessonDetail,
+  getLessonReport,
+  heartbeatLessonActiveTimer,
+  pauseLessonActiveTimer,
+} from '@/services/lessons.service';
+import type { LessonActiveTimingDto, LessonCompletionDto, LessonDetailDto, LessonVoiceSessionDto } from '@/types/lessons';
 
 vi.mock('@/services/api/client', () => ({
   apiClient: {
@@ -38,6 +45,10 @@ describe('createLessonVoiceSession', () => {
       status: 'finished',
       report: null,
       finished_at: '2026-05-27T10:00:00',
+      active_duration_seconds: 125,
+      active_elapsed_seconds: 125,
+      active_started_at: null,
+      active_last_seen_at: '2026-05-27T10:00:00',
     };
     vi.mocked(apiClient.post).mockResolvedValueOnce({ data: completion });
 
@@ -51,6 +62,10 @@ describe('createLessonVoiceSession', () => {
       status: 'analyzed',
       report: 'Strong speaking practice.',
       finished_at: '2026-05-27T10:00:00',
+      active_duration_seconds: 125,
+      active_elapsed_seconds: 125,
+      active_started_at: null,
+      active_last_seen_at: '2026-05-27T10:00:00',
     };
     vi.mocked(apiClient.get).mockResolvedValueOnce({ data: completion });
 
@@ -67,6 +82,10 @@ describe('createLessonVoiceSession', () => {
       status: 'analyzed',
       started_at: '2026-05-27T10:00:00',
       finished_at: '2026-05-27T10:30:00',
+      active_duration_seconds: 125,
+      active_elapsed_seconds: 125,
+      active_started_at: null,
+      active_last_seen_at: '2026-05-27T10:00:00',
       report: 'Good practice.',
       tasks: [
         {
@@ -106,5 +125,31 @@ describe('createLessonVoiceSession', () => {
 
     await expect(getLessonDetail(42)).resolves.toEqual(detail);
     expect(apiClient.get).toHaveBeenCalledWith('/lessons/42');
+  });
+
+  it('sends active timer heartbeat through the authenticated API client', async () => {
+    const timing: LessonActiveTimingDto = {
+      active_duration_seconds: 30,
+      active_elapsed_seconds: 45,
+      active_started_at: '2026-06-24T12:00:00',
+      active_last_seen_at: '2026-06-24T12:00:15',
+    };
+    vi.mocked(apiClient.post).mockResolvedValueOnce({ data: timing });
+
+    await expect(heartbeatLessonActiveTimer(42)).resolves.toEqual(timing);
+    expect(apiClient.post).toHaveBeenCalledWith('/lessons/42/active-timer/heartbeat');
+  });
+
+  it('pauses active timer through the authenticated API client', async () => {
+    const timing: LessonActiveTimingDto = {
+      active_duration_seconds: 155,
+      active_elapsed_seconds: 155,
+      active_started_at: null,
+      active_last_seen_at: '2026-06-24T12:02:05',
+    };
+    vi.mocked(apiClient.post).mockResolvedValueOnce({ data: timing });
+
+    await expect(pauseLessonActiveTimer(42)).resolves.toEqual(timing);
+    expect(apiClient.post).toHaveBeenCalledWith('/lessons/42/active-timer/pause');
   });
 });

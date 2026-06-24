@@ -85,6 +85,7 @@ def _build_analysis_prompt(
         f"Lesson topic: {lesson.topic}\n"
         f"Grammar focus: {lesson.grammar_focus}\n"
         f"Planned duration: {lesson.duration} seconds\n"
+        f"Active duration: {lesson.active_duration_seconds} seconds\n"
         f"Started at: {lesson.started_at.isoformat() if lesson.started_at else 'unknown'}\n"
         f"Finished at: {lesson.finished_at.isoformat() if lesson.finished_at else 'unknown'}\n"
         f"Lesson status: {lesson.status.value}\n\n"

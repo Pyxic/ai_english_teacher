@@ -1,5 +1,6 @@
 import { apiClient } from '@/services/api/client';
 import type {
+  LessonActiveTimingDto,
   LessonCompletionDto,
   LessonDetailDto,
   LessonGenerationJobDto,
@@ -29,6 +30,16 @@ export async function getLessonDetail(lessonId: number) {
 
 export async function createLessonVoiceSession(lessonId: number) {
   const response = await apiClient.post<LessonVoiceSessionDto>(`/lessons/${lessonId}/voice-session`);
+  return response.data;
+}
+
+export async function heartbeatLessonActiveTimer(lessonId: number) {
+  const response = await apiClient.post<LessonActiveTimingDto>(`/lessons/${lessonId}/active-timer/heartbeat`);
+  return response.data;
+}
+
+export async function pauseLessonActiveTimer(lessonId: number) {
+  const response = await apiClient.post<LessonActiveTimingDto>(`/lessons/${lessonId}/active-timer/pause`);
   return response.data;
 }
 

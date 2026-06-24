@@ -7,7 +7,9 @@ from livekit.api import AccessToken, RoomAgentDispatch, RoomConfiguration, Video
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.lessons.enums import LessonStatusEnum
-from src.lessons.schemas import LessonCompletionDTO, LessonVoiceSessionDTO
+from src.lessons.models import LessonModel
+from src.lessons.schemas import LessonActiveTimingDTO, LessonCompletionDTO, LessonVoiceSessionDTO
+from src.lessons.services.active_timer import ActiveTimerState, LessonActiveTimer
 from src.lessons.services.completion import LessonCompletionResult, LessonCompletionService
 from src.lessons.uow import LessonUnitOfWork
 from src.users.models import UserModel
@@ -31,6 +33,10 @@ def completion_to_dto(result: LessonCompletionResult) -> LessonCompletionDTO:
         status=result.status,
         report=result.report,
         finished_at=result.finished_at,
+        active_duration_seconds=result.active_duration_seconds,
+        active_elapsed_seconds=result.active_elapsed_seconds,
+        active_started_at=result.active_started_at,
+        active_last_seen_at=result.active_last_seen_at,
     )
 
 
@@ -102,13 +108,14 @@ class LessonVoiceSessionService:
             ):
                 raise LessonVoiceSessionUnavailableError
 
+            now = datetime.now()
             if lesson.status == LessonStatusEnum.new:
                 lesson = await uow.lessons.update(
                     lesson.id,
                     filters={"user_id": user.id},
                     values={
                         "status": LessonStatusEnum.in_progress,
-                        "started_at": datetime.now(),
+                        "started_at": now,
                     },
                 )
                 if lesson is None:
@@ -170,3 +177,48 @@ class LessonVoiceSessionService:
             .with_room_config(room_config)
             .to_jwt()
         )
+
+
+def active_timer_state_to_dto(state: ActiveTimerState) -> LessonActiveTimingDTO:
+    """Convert active timer state to API DTO."""
+    return LessonActiveTimingDTO(
+        active_duration_seconds=state.active_duration_seconds,
+        active_elapsed_seconds=state.active_elapsed_seconds,
+        active_started_at=state.active_started_at,
+        active_last_seen_at=state.active_last_seen_at,
+    )
+
+
+class LessonActiveTimerWorkflow:
+    """API-facing workflow for active lesson timer updates."""
+
+    def __init__(self, *, uow: LessonUnitOfWork) -> None:
+        self._uow = uow
+
+    async def heartbeat(self, *, user_id: int, lesson_id: int) -> LessonActiveTimingDTO:
+        """Refresh active lesson timing for an owned in-progress lesson."""
+        async with self._uow as uow:
+            lesson = await self._get_active_lesson(uow=uow, user_id=user_id, lesson_id=lesson_id)
+            state = LessonActiveTimer().heartbeat(lesson, now=datetime.now())
+            await uow.commit()
+        return active_timer_state_to_dto(state)
+
+    async def pause(self, *, user_id: int, lesson_id: int) -> LessonActiveTimingDTO:
+        """Close active lesson timing for a clean browser disconnect."""
+        async with self._uow as uow:
+            lesson = await self._get_active_lesson(uow=uow, user_id=user_id, lesson_id=lesson_id)
+            state = LessonActiveTimer().close_current_segment(lesson, now=datetime.now())
+            await uow.commit()
+        return active_timer_state_to_dto(state)
+
+    async def _get_active_lesson(self, *, uow: LessonUnitOfWork, user_id: int, lesson_id: int) -> LessonModel:
+        lesson = await uow.lessons.get_by_id(lesson_id, filters={"user_id": user_id})
+        if lesson is None:
+            raise LessonVoiceSessionNotFoundError
+        if lesson.status in (
+            LessonStatusEnum.finished,
+            LessonStatusEnum.analyzed,
+            LessonStatusEnum.archived,
+        ):
+            raise LessonVoiceSessionUnavailableError
+        return lesson

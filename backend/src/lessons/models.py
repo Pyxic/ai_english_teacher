@@ -153,6 +153,9 @@ class LessonModel(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
     duration: Mapped[int] = mapped_column(Integer, nullable=False)
+    active_duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    active_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    active_last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     report: Mapped[str] = mapped_column(Text, nullable=True)
     status: Mapped[LessonStatusEnum] = mapped_column(
         SAEnum(LessonStatusEnum, name="lesson_status_enum"),

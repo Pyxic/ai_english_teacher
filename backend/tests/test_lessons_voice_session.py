@@ -113,6 +113,15 @@ def _disable_completion_side_effects(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+def _freeze_datetime_now(monkeypatch: pytest.MonkeyPatch, target: str, frozen_now: datetime) -> None:
+    class FrozenDatetime:
+        @staticmethod
+        def now() -> datetime:
+            return frozen_now
+
+    monkeypatch.setattr(target, FrozenDatetime)
+
+
 async def test_lesson_voice_session_issues_credentials_for_owned_lesson(
     client: AsyncClient,
     dbsession: AsyncSession,
@@ -142,6 +151,64 @@ async def test_lesson_voice_session_issues_credentials_for_owned_lesson(
     result = await dbsession.execute(select(LessonModel).where(LessonModel.id == lesson.id))
     persisted_lesson = result.scalar_one()
     assert persisted_lesson.status == LessonStatusEnum.in_progress
+
+
+async def test_lesson_voice_session_does_not_start_active_timer_before_connection(
+    client: AsyncClient,
+    dbsession: AsyncSession,
+    make_auth_headers: Callable[[dict[str, Any]], dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test credential prefetch does not count time before the user connects."""
+    frozen_now = datetime(2026, 6, 24, 12, 0, 0)
+    monkeypatch.setattr("src.lessons.dependencies.settings.livekit_api_secret", "s" * 32)
+    _freeze_datetime_now(monkeypatch, "src.lessons.services.workflow.datetime", frozen_now)
+    user = await _create_user(dbsession)
+    lesson = await _create_lesson(dbsession, user_id=user.id)
+    await dbsession.commit()
+
+    response = await client.post(
+        f"/api/lessons/{lesson.id}/voice-session",
+        headers=make_auth_headers({"id": user.id, "email": user.email}),
+    )
+
+    assert response.status_code == 201
+    persisted_lesson = await dbsession.get(LessonModel, lesson.id)
+    assert persisted_lesson is not None
+    assert persisted_lesson.status == LessonStatusEnum.in_progress
+    assert persisted_lesson.active_duration_seconds == 0
+    assert persisted_lesson.active_started_at is None
+    assert persisted_lesson.active_last_seen_at is None
+
+
+async def test_lesson_voice_session_reconnect_preserves_accumulated_active_duration_without_starting_segment(
+    client: AsyncClient,
+    dbsession: AsyncSession,
+    make_auth_headers: Callable[[dict[str, Any]], dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test reconnect token prefetch preserves duration without counting disconnected time."""
+    frozen_now = datetime(2026, 6, 24, 12, 5, 0)
+    monkeypatch.setattr("src.lessons.dependencies.settings.livekit_api_secret", "s" * 32)
+    _freeze_datetime_now(monkeypatch, "src.lessons.services.workflow.datetime", frozen_now)
+    user = await _create_user(dbsession)
+    lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.in_progress)
+    lesson.active_duration_seconds = 125
+    lesson.active_started_at = None
+    lesson.active_last_seen_at = datetime(2026, 6, 24, 12, 1, 0)
+    await dbsession.commit()
+
+    response = await client.post(
+        f"/api/lessons/{lesson.id}/voice-session",
+        headers=make_auth_headers({"id": user.id, "email": user.email}),
+    )
+
+    assert response.status_code == 201
+    persisted_lesson = await dbsession.get(LessonModel, lesson.id)
+    assert persisted_lesson is not None
+    assert persisted_lesson.active_duration_seconds == 125
+    assert persisted_lesson.active_started_at is None
+    assert persisted_lesson.active_last_seen_at == datetime(2026, 6, 24, 12, 1, 0)
 
 
 async def test_lesson_voice_session_rejects_other_users_lesson(
@@ -260,6 +327,113 @@ async def test_lesson_voice_session_rejects_finished_lesson(
     assert "participant_token" not in response.text
 
 
+async def test_lesson_active_timer_heartbeat_updates_owned_in_progress_lesson(
+    client: AsyncClient,
+    dbsession: AsyncSession,
+    make_auth_headers: Callable[[dict[str, Any]], dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test heartbeat refreshes the active timer and returns server elapsed time."""
+    frozen_now = datetime(2026, 6, 24, 12, 0, 15)
+    _freeze_datetime_now(monkeypatch, "src.lessons.services.workflow.datetime", frozen_now)
+    user = await _create_user(dbsession)
+    lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.in_progress)
+    lesson.active_duration_seconds = 30
+    lesson.active_started_at = datetime(2026, 6, 24, 12, 0, 0)
+    lesson.active_last_seen_at = datetime(2026, 6, 24, 12, 0, 0)
+    await dbsession.commit()
+
+    response = await client.post(
+        f"/api/lessons/{lesson.id}/active-timer/heartbeat",
+        headers=make_auth_headers({"id": user.id, "email": user.email}),
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["active_duration_seconds"] == 30
+    assert payload["active_elapsed_seconds"] == 45
+    assert payload["active_started_at"] is not None
+    assert payload["active_last_seen_at"] is not None
+    persisted_lesson = await dbsession.get(LessonModel, lesson.id)
+    assert persisted_lesson is not None
+    assert persisted_lesson.active_last_seen_at == frozen_now
+
+
+async def test_lesson_active_timer_pause_closes_current_segment(
+    client: AsyncClient,
+    dbsession: AsyncSession,
+    make_auth_headers: Callable[[dict[str, Any]], dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test clean browser disconnect closes the current active timer segment."""
+    frozen_now = datetime(2026, 6, 24, 12, 2, 5)
+    _freeze_datetime_now(monkeypatch, "src.lessons.services.workflow.datetime", frozen_now)
+    user = await _create_user(dbsession)
+    lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.in_progress)
+    lesson.active_duration_seconds = 30
+    lesson.active_started_at = datetime(2026, 6, 24, 12, 0, 0)
+    lesson.active_last_seen_at = datetime(2026, 6, 24, 12, 1, 0)
+    await dbsession.commit()
+
+    response = await client.post(
+        f"/api/lessons/{lesson.id}/active-timer/pause",
+        headers=make_auth_headers({"id": user.id, "email": user.email}),
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["active_duration_seconds"] == 155
+    assert payload["active_elapsed_seconds"] == 155
+    assert payload["active_started_at"] is None
+    persisted_lesson = await dbsession.get(LessonModel, lesson.id)
+    assert persisted_lesson is not None
+    assert persisted_lesson.active_duration_seconds == 155
+    assert persisted_lesson.active_started_at is None
+    assert persisted_lesson.active_last_seen_at == frozen_now
+
+
+async def test_lesson_active_timer_heartbeat_rejects_finished_lesson(
+    client: AsyncClient,
+    dbsession: AsyncSession,
+    make_auth_headers: Callable[[dict[str, Any]], dict[str, str]],
+) -> None:
+    """Test heartbeat cannot reopen completed lesson timing."""
+    user = await _create_user(dbsession)
+    lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.finished)
+    lesson.active_duration_seconds = 120
+    await dbsession.commit()
+    lesson_id = lesson.id
+
+    response = await client.post(
+        f"/api/lessons/{lesson_id}/active-timer/heartbeat",
+        headers=make_auth_headers({"id": user.id, "email": user.email}),
+    )
+
+    assert response.status_code == 404
+    persisted_lesson = await dbsession.get(LessonModel, lesson_id)
+    assert persisted_lesson is not None
+    assert persisted_lesson.active_duration_seconds == 120
+
+
+async def test_lesson_active_timer_pause_rejects_other_users_lesson(
+    client: AsyncClient,
+    dbsession: AsyncSession,
+    make_auth_headers: Callable[[dict[str, Any]], dict[str, str]],
+) -> None:
+    """Test active timer pause enforces lesson ownership."""
+    owner = await _create_user(dbsession)
+    other_user = await _create_user(dbsession)
+    lesson = await _create_lesson(dbsession, user_id=owner.id, status=LessonStatusEnum.in_progress)
+    await dbsession.commit()
+
+    response = await client.post(
+        f"/api/lessons/{lesson.id}/active-timer/pause",
+        headers=make_auth_headers({"id": other_user.id, "email": other_user.email}),
+    )
+
+    assert response.status_code == 404
+
+
 async def test_lesson_detail_returns_owned_lesson_payload(
     client: AsyncClient,
     dbsession: AsyncSession,
@@ -322,6 +496,10 @@ async def test_lesson_detail_returns_owned_lesson_payload(
     assert payload["duration"] == 1800
     assert payload["status"] == "analyzed"
     assert payload["finished_at"] is not None
+    assert payload["active_duration_seconds"] == 0
+    assert payload["active_elapsed_seconds"] == 0
+    assert payload["active_started_at"] is None
+    assert payload["active_last_seen_at"] is None
     assert payload["report"] == "Detailed lesson report"
     assert payload["tasks"] == [
         {
@@ -351,6 +529,68 @@ async def test_lesson_detail_returns_owned_lesson_payload(
     assert payload["messages"][0]["sequence"] == 0
     assert payload["messages"][0]["transcript_confidence"] == 0.94
     assert payload["messages"][0]["source_created_at"] is not None
+
+
+async def test_lesson_detail_returns_server_computed_active_elapsed_time(
+    client: AsyncClient,
+    dbsession: AsyncSession,
+    make_auth_headers: Callable[[dict[str, Any]], dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test lesson detail exposes planned and active duration separately."""
+    frozen_now = datetime(2026, 6, 24, 12, 2, 0)
+    _freeze_datetime_now(monkeypatch, "src.lessons.services.detail.datetime", frozen_now)
+    user = await _create_user(dbsession)
+    lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.in_progress)
+    lesson.active_duration_seconds = 45
+    lesson.active_started_at = datetime(2026, 6, 24, 12, 0, 0)
+    lesson.active_last_seen_at = datetime(2026, 6, 24, 12, 1, 50)
+    await dbsession.commit()
+
+    response = await client.get(
+        f"/api/lessons/{lesson.id}",
+        headers=make_auth_headers({"id": user.id, "email": user.email}),
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["duration"] == 1800
+    assert payload["active_duration_seconds"] == 45
+    assert payload["active_elapsed_seconds"] == 165
+    assert payload["active_started_at"] is not None
+    assert payload["active_last_seen_at"] is not None
+
+
+async def test_lesson_detail_closes_stale_active_segment_at_last_seen(
+    client: AsyncClient,
+    dbsession: AsyncSession,
+    make_auth_headers: Callable[[dict[str, Any]], dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test stale disconnected time after the last heartbeat is not counted."""
+    frozen_now = datetime(2026, 6, 24, 12, 5, 0)
+    _freeze_datetime_now(monkeypatch, "src.lessons.services.detail.datetime", frozen_now)
+    user = await _create_user(dbsession)
+    lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.in_progress)
+    lesson.active_duration_seconds = 20
+    lesson.active_started_at = datetime(2026, 6, 24, 12, 0, 0)
+    lesson.active_last_seen_at = datetime(2026, 6, 24, 12, 0, 40)
+    await dbsession.commit()
+
+    response = await client.get(
+        f"/api/lessons/{lesson.id}",
+        headers=make_auth_headers({"id": user.id, "email": user.email}),
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["active_duration_seconds"] == 60
+    assert payload["active_elapsed_seconds"] == 60
+    assert payload["active_started_at"] is None
+    persisted_lesson = await dbsession.get(LessonModel, lesson.id)
+    assert persisted_lesson is not None
+    assert persisted_lesson.active_duration_seconds == 60
+    assert persisted_lesson.active_started_at is None
 
 
 async def test_lesson_detail_returns_tasks_and_messages_in_order(
@@ -498,9 +738,14 @@ async def test_lesson_completion_finishes_owned_in_progress_lesson(
 ) -> None:
     """Test student-driven completion marks an owned lesson finished."""
     _disable_completion_side_effects(monkeypatch)
+    frozen_now = datetime(2026, 6, 24, 12, 2, 0)
+    _freeze_datetime_now(monkeypatch, "src.lessons.services.completion.datetime", frozen_now)
     user = await _create_user(dbsession)
     profile = await _create_profile(dbsession, user_id=user.id, lessons_completed=2)
     lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.in_progress)
+    lesson.active_duration_seconds = 30
+    lesson.active_started_at = datetime(2026, 6, 24, 12, 0, 0)
+    lesson.active_last_seen_at = datetime(2026, 6, 24, 12, 1, 30)
     await dbsession.commit()
 
     response = await client.post(
@@ -514,6 +759,9 @@ async def test_lesson_completion_finishes_owned_in_progress_lesson(
     assert payload["status"] == "finished"
     assert payload["report"] is None
     assert payload["finished_at"] is not None
+    assert payload["active_duration_seconds"] == 150
+    assert payload["active_elapsed_seconds"] == 150
+    assert payload["active_started_at"] is None
 
     persisted_lesson = await dbsession.get(LessonModel, lesson.id)
     persisted_profile = await dbsession.get(StudentProfileModel, profile.id)
@@ -521,6 +769,9 @@ async def test_lesson_completion_finishes_owned_in_progress_lesson(
     assert persisted_profile is not None
     assert persisted_lesson.status == LessonStatusEnum.finished
     assert persisted_lesson.report is None
+    assert persisted_lesson.active_duration_seconds == 150
+    assert persisted_lesson.active_started_at is None
+    assert persisted_lesson.active_last_seen_at == frozen_now
     assert persisted_profile.lessons_completed == 3
 
 
@@ -535,6 +786,8 @@ async def test_lesson_completion_is_idempotent_for_finished_lesson(
     user = await _create_user(dbsession)
     profile = await _create_profile(dbsession, user_id=user.id, lessons_completed=2)
     lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.finished)
+    lesson.active_duration_seconds = 180
+    lesson.active_started_at = None
     await dbsession.commit()
 
     response = await client.post(
@@ -544,6 +797,8 @@ async def test_lesson_completion_is_idempotent_for_finished_lesson(
 
     assert response.status_code == 200
     assert response.json()["status"] == "finished"
+    assert response.json()["active_duration_seconds"] == 180
+    assert response.json()["active_elapsed_seconds"] == 180
     persisted_profile = await dbsession.get(StudentProfileModel, profile.id)
     assert persisted_profile is not None
     assert persisted_profile.lessons_completed == 2
@@ -561,6 +816,7 @@ async def test_lesson_completion_is_idempotent_for_analyzed_lesson(
     profile = await _create_profile(dbsession, user_id=user.id, lessons_completed=2)
     lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.analyzed)
     lesson.report = "Report ready"
+    lesson.active_duration_seconds = 240
     await dbsession.commit()
 
     response = await client.post(
@@ -572,6 +828,8 @@ async def test_lesson_completion_is_idempotent_for_analyzed_lesson(
     payload = response.json()
     assert payload["status"] == "analyzed"
     assert payload["report"] == "Report ready"
+    assert payload["active_duration_seconds"] == 240
+    assert payload["active_elapsed_seconds"] == 240
     persisted_profile = await dbsession.get(StudentProfileModel, profile.id)
     assert persisted_profile is not None
     assert persisted_profile.lessons_completed == 2
@@ -609,6 +867,7 @@ async def test_lesson_report_returns_finished_pending_state(
     """Test report endpoint exposes pending report state for finished lessons."""
     user = await _create_user(dbsession)
     lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.finished)
+    lesson.active_duration_seconds = 210
     await dbsession.commit()
 
     response = await client.get(
@@ -622,6 +881,8 @@ async def test_lesson_report_returns_finished_pending_state(
     assert payload["status"] == "finished"
     assert payload["report"] is None
     assert payload["finished_at"] is None
+    assert payload["active_duration_seconds"] == 210
+    assert payload["active_elapsed_seconds"] == 210
 
 
 async def test_lesson_report_returns_analyzed_report(
@@ -634,6 +895,7 @@ async def test_lesson_report_returns_analyzed_report(
     lesson = await _create_lesson(dbsession, user_id=user.id, status=LessonStatusEnum.analyzed)
     lesson.report = "Detailed report"
     lesson.finished_at = datetime(2026, 5, 26, 10, 30, 0)
+    lesson.active_duration_seconds = 300
     await dbsession.commit()
 
     response = await client.get(
@@ -646,6 +908,8 @@ async def test_lesson_report_returns_analyzed_report(
     assert payload["status"] == "analyzed"
     assert payload["report"] == "Detailed report"
     assert payload["finished_at"] is not None
+    assert payload["active_duration_seconds"] == 300
+    assert payload["active_elapsed_seconds"] == 300
 
 
 async def test_lesson_report_analysis_without_real_report_keeps_lesson_finished(
@@ -773,6 +1037,7 @@ def test_lesson_report_prompt_includes_structured_lesson_context() -> None:
             topic="Travel stories",
             grammar_focus="present perfect",
             duration=1800,
+            active_duration_seconds=1275,
             started_at=datetime(2026, 5, 26, 10, 0, 0),
             finished_at=datetime(2026, 5, 26, 10, 30, 0),
             status=LessonStatusEnum.finished,
@@ -831,6 +1096,7 @@ def test_lesson_report_prompt_includes_structured_lesson_context() -> None:
     assert "Lesson topic: Travel stories" in prompt
     assert "Grammar focus: present perfect" in prompt
     assert "Planned duration: 1800 seconds" in prompt
+    assert "Active duration: 1275 seconds" in prompt
     assert "Transcript:" in prompt
     assert "user: I went to the market." in prompt
     assert "Mistakes:" in prompt

@@ -4,6 +4,7 @@ from src.lessons.services.generation import LessonGenerationService, run_lesson_
 from src.lessons.services.lesson import LessonService
 from src.lessons.services.vocabulary import VocabularyBankService
 from src.lessons.services.workflow import (
+    LessonActiveTimerWorkflow,
     LessonCompletionWorkflow,
     LessonVoiceSessionNotFoundError,
     LessonVoiceSessionService,
@@ -11,6 +12,7 @@ from src.lessons.services.workflow import (
 )
 
 __all__ = [
+    "LessonActiveTimerWorkflow",
     "LessonCompletionResult",
     "LessonCompletionService",
     "LessonCompletionWorkflow",
