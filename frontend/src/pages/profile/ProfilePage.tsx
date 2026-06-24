@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, LoaderCircle, RefreshCw, Save } from 'lucide-react';
@@ -63,8 +63,7 @@ export function ProfilePage() {
   useDocumentTitle('Profile Settings');
 
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<ProfileFormState | null>(null);
-  const [savedForm, setSavedForm] = useState<ProfileFormState | null>(null);
+  const [draftForm, setDraftForm] = useState<ProfileFormState | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
@@ -73,22 +72,21 @@ export function ProfilePage() {
     queryFn: getProfile,
   });
 
-  useEffect(() => {
-    if (profileQuery.data) {
-      const nextForm = toProfileFormState(profileQuery.data);
-      setForm(nextForm);
-      setSavedForm(nextForm);
-      setSaveError(null);
-    }
-  }, [profileQuery.data]);
+  const savedForm = useMemo(
+    () => (profileQuery.data ? toProfileFormState(profileQuery.data) : null),
+    [profileQuery.data],
+  );
+  const form = draftForm ?? savedForm;
+
+  const updateForm = (updater: (previous: ProfileFormState | null) => ProfileFormState | null) => {
+    setDraftForm((previous) => updater(previous ?? savedForm));
+  };
 
   const saveMutation = useMutation({
     mutationFn: updateProfile,
     onSuccess: (profile) => {
-      const nextForm = toProfileFormState(profile);
       queryClient.setQueryData(profileQueryKey, profile);
-      setForm(nextForm);
-      setSavedForm(nextForm);
+      setDraftForm(null);
       setSaveError(null);
       setSavedMessage('Profile saved.');
     },
@@ -118,14 +116,6 @@ export function ProfilePage() {
   const isDirty = Boolean(form && savedForm && isProfileFormDirty(form, savedForm));
   const navigationBlocker = useUnsavedProfileGuard(isDirty);
 
-  if (profileQuery.isLoading || !form) {
-    return (
-      <div className="py-6">
-        <Loader />
-      </div>
-    );
-  }
-
   if (profileQuery.isError) {
     return (
       <Alert variant="destructive">
@@ -139,6 +129,14 @@ export function ProfilePage() {
           </Button>
         </AlertDescription>
       </Alert>
+    );
+  }
+
+  if (profileQuery.isLoading || !form) {
+    return (
+      <div className="py-6">
+        <Loader />
+      </div>
     );
   }
 
@@ -234,7 +232,7 @@ export function ProfilePage() {
                   selected={form.goal === option.value}
                   title={option.label}
                   description={option.description}
-                  onClick={() => setForm((prev) => (prev ? { ...prev, goal: option.value } : prev))}
+                  onClick={() => updateForm((prev) => (prev ? { ...prev, goal: option.value } : prev))}
                 />
               ))}
             </div>
@@ -251,7 +249,7 @@ export function ProfilePage() {
                     key={option.value}
                     selected={form.study_frequency === option.value}
                     title={option.label}
-                    onClick={() => setForm((prev) => (prev ? { ...prev, study_frequency: option.value } : prev))}
+                    onClick={() => updateForm((prev) => (prev ? { ...prev, study_frequency: option.value } : prev))}
                   />
                 ))}
               </div>
@@ -265,7 +263,7 @@ export function ProfilePage() {
                     selected={form.lesson_duration === option.value}
                     title={option.label}
                     description={option.description}
-                    onClick={() => setForm((prev) => (prev ? { ...prev, lesson_duration: option.value } : prev))}
+                    onClick={() => updateForm((prev) => (prev ? { ...prev, lesson_duration: option.value } : prev))}
                   />
                 ))}
               </div>
@@ -288,7 +286,7 @@ export function ProfilePage() {
                   selected={form.level === option.value}
                   title={option.label}
                   description={option.description}
-                  onClick={() => setForm((prev) => (prev ? { ...prev, level: option.value } : prev))}
+                  onClick={() => updateForm((prev) => (prev ? { ...prev, level: option.value } : prev))}
                 />
               ))}
             </div>
@@ -305,7 +303,7 @@ export function ProfilePage() {
                     key={option.value}
                     selected={form.level_confidence === option.value}
                     title={option.label}
-                    onClick={() => setForm((prev) => (prev ? { ...prev, level_confidence: option.value } : prev))}
+                    onClick={() => updateForm((prev) => (prev ? { ...prev, level_confidence: option.value } : prev))}
                   />
                 ))}
               </div>
@@ -318,7 +316,7 @@ export function ProfilePage() {
                 id="profile-native-language"
                 value={form.native_language}
                 options={nativeLanguageOptions}
-                onChange={(value) => setForm((prev) => (prev ? { ...prev, native_language: value } : prev))}
+                onChange={(value) => updateForm((prev) => (prev ? { ...prev, native_language: value } : prev))}
               />
             </div>
           </div>
@@ -344,7 +342,7 @@ export function ProfilePage() {
                   selected={form.interests.includes(option.value)}
                   title={option.label}
                   onClick={() =>
-                    setForm((prev) =>
+                    updateForm((prev) =>
                       prev ? { ...prev, interests: toggle(prev.interests, option.value, 5) } : prev,
                     )
                   }
@@ -369,7 +367,7 @@ export function ProfilePage() {
                   title={option.label}
                   description={option.description}
                   onClick={() =>
-                    setForm((prev) =>
+                    updateForm((prev) =>
                       prev ? { ...prev, weak_areas: toggle(prev.weak_areas, option.value, 4) } : prev,
                     )
                   }
@@ -395,7 +393,7 @@ export function ProfilePage() {
                   selected={form.known_grammar.includes(option.value)}
                   title={option.label}
                   onClick={() =>
-                    setForm((prev) =>
+                    updateForm((prev) =>
                       prev ? { ...prev, known_grammar: toggle(prev.known_grammar, option.value) } : prev,
                     )
                   }
@@ -415,7 +413,7 @@ export function ProfilePage() {
               value={form.notes}
               onChange={(event) => {
                 setSavedMessage(null);
-                setForm((prev) => (prev ? { ...prev, notes: event.target.value.slice(0, 300) } : prev));
+                updateForm((prev) => (prev ? { ...prev, notes: event.target.value.slice(0, 300) } : prev));
               }}
               placeholder="Current focus, deadline, exam date, or context for the agent."
               className="min-h-[120px] rounded-xl bg-background"
