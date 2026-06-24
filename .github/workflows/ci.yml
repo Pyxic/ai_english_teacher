@@ -41,8 +41,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Create empty backend .env
         run: touch .env
+      - name: Start backend services
+        run: docker compose -f docker-compose.yml -f deploy/docker-compose.ci.yml up -d --wait db redis rmq
+      - name: Run backend migrations
+        run: docker compose -f docker-compose.yml -f deploy/docker-compose.ci.yml run --rm --no-deps migrator
       - name: Run backend tests in compose stack
-        run: docker compose -f docker-compose.yml -f deploy/docker-compose.ci.yml run --rm api pytest -vv
+        run: docker compose -f docker-compose.yml -f deploy/docker-compose.ci.yml run --rm --no-deps api pytest -vv
       - name: Stop backend compose stack
         if: always()
         run: docker compose -f docker-compose.yml -f deploy/docker-compose.ci.yml down -v
