@@ -125,6 +125,36 @@ class BaseRepository[ModelType: Base]:
 
         return query
 
+    def _apply_order_by(self, query: Any, order_by: str | Sequence[str] | None = None) -> Any:
+        """Apply ordering by model fields.
+
+        Use "-field_name" for descending order.
+        """
+        if order_by is None:
+            return query
+
+        order_fields = (order_by,) if isinstance(order_by, str) else order_by
+        for field_name in order_fields:
+            descending = field_name.startswith("-")
+            normalized_field_name = field_name[1:] if descending else field_name
+            field = self._get_model_field(normalized_field_name)
+            query = query.order_by(field.desc() if descending else field.asc())
+        return query
+
+    def _build_select_query(
+        self,
+        filters: Mapping[str, Any] | None = None,
+        joined: Sequence[str] | None = None,
+        prefetched: Sequence[str] | None = None,
+        order_by: str | Sequence[str] | None = None,
+        **filter_kwargs: Any,
+    ) -> Any:
+        """Build common select query for read operations."""
+        query = select(self.model)
+        query = self._apply_filters(query, **self._normalize_filters(filters, **filter_kwargs))
+        query = self._apply_eager_loading(query, joined=joined, prefetched=prefetched)
+        return self._apply_order_by(query, order_by=order_by)
+
     async def get_by_id(
         self,
         id_value: Any,
@@ -156,9 +186,7 @@ class BaseRepository[ModelType: Base]:
         **filter_kwargs: Any,
     ) -> ModelType | None:
         """Get one entity by filters with optional eager loading."""
-        query = select(self.model)
-        query = self._apply_filters(query, **self._normalize_filters(filters, **filter_kwargs))
-        query = self._apply_eager_loading(query, joined=joined, prefetched=prefetched)
+        query = self._build_select_query(filters=filters, joined=joined, prefetched=prefetched, **filter_kwargs)
         result = await self.session.execute(query)
         return result.unique().scalar_one_or_none()
 
@@ -169,17 +197,64 @@ class BaseRepository[ModelType: Base]:
         filters: Mapping[str, Any] | None = None,
         joined: Sequence[str] | None = None,
         prefetched: Sequence[str] | None = None,
+        order_by: str | Sequence[str] | None = None,
         **filter_kwargs: Any,
     ) -> list[ModelType]:
         """Get all entities with optional lookup filtering."""
-        query = select(self.model)
-        query = self._apply_filters(query, **self._normalize_filters(filters, **filter_kwargs))
-        query = self._apply_eager_loading(query, joined=joined, prefetched=prefetched)
+        query = self._build_select_query(
+            filters=filters,
+            joined=joined,
+            prefetched=prefetched,
+            order_by=order_by,
+            **filter_kwargs,
+        )
         query = query.offset(skip)
         if limit is not None:
             query = query.limit(limit)
         result = await self.session.execute(query)
         return list(result.unique().scalars().all())
+
+    async def first(
+        self,
+        filters: Mapping[str, Any] | None = None,
+        joined: Sequence[str] | None = None,
+        prefetched: Sequence[str] | None = None,
+        order_by: str | Sequence[str] | None = None,
+        **filter_kwargs: Any,
+    ) -> ModelType | None:
+        """Get first entity matched by filters with optional ordering."""
+        query = self._build_select_query(
+            filters=filters,
+            joined=joined,
+            prefetched=prefetched,
+            order_by=order_by,
+            **filter_kwargs,
+        ).limit(1)
+        result = await self.session.execute(query)
+        return result.unique().scalars().first()
+
+    async def get_all_and_count(
+        self,
+        skip: int = 0,
+        limit: int | None = 100,
+        filters: Mapping[str, Any] | None = None,
+        joined: Sequence[str] | None = None,
+        prefetched: Sequence[str] | None = None,
+        order_by: str | Sequence[str] | None = None,
+        **filter_kwargs: Any,
+    ) -> tuple[list[ModelType], int]:
+        """Get paginated entities and total count for the same filters."""
+        normalized_filters = self._normalize_filters(filters, **filter_kwargs)
+        total = await self.count(filters=normalized_filters)
+        entities = await self.get_all(
+            skip=skip,
+            limit=limit,
+            filters=normalized_filters,
+            joined=joined,
+            prefetched=prefetched,
+            order_by=order_by,
+        )
+        return entities, total
 
     async def create(self, with_refresh: bool = False, **kwargs: Any) -> ModelType:
         """Create new entity."""
