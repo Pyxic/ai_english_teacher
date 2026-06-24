@@ -57,7 +57,6 @@ The project includes a FastAPI backend, a Vite/React frontend, LiveKit voice ses
 - `backend/`: FastAPI app, SQLAlchemy models, Alembic migrations, Celery tasks, LiveKit agent code, and backend tests.
 - `frontend/`: React 18, TypeScript, Vite, Tailwind CSS, and shadcn-compatible UI primitives.
 - `docs/`: product and implementation notes.
-- `openspec/`: active and archived OpenSpec change documents.
 - `.github/workflows/ci.yml`: backend and frontend CI checks.
 
 ## Quick Start: Local Development
