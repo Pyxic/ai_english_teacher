@@ -2,6 +2,11 @@ services:
   api:
     env_file: !reset []
     ports: !reset []
+    environment: &ci_app_environment
+      JWT_SECRET: ci-jwt-secret-at-least-32-bytes-long
+      LIVEKIT_URL: http://livekit.invalid
+      LIVEKIT_API_KEY: ci-livekit-key
+      LIVEKIT_API_SECRET: ci-livekit-secret
 
   db:
     ports: !reset []
@@ -9,6 +14,8 @@ services:
   migrator:
     env_file: !reset []
     ports: !reset []
+    environment:
+      <<: *ci_app_environment
 
   redis:
     ports: !reset []
